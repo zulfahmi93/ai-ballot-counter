@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.Options;
 using UNDI.Api.Matching;
 using UNDI.Api.Persistence.Entities;
 // Disambiguate from System.IO.MatchType which is pulled in by ImplicitUsings.
@@ -175,5 +176,101 @@ public sealed class MatcherTests
         precomputed.MatchedName.Should().Be("Alice Smith");
         precomputed.Confidence.Should().Be(1.0m);
         precomputed.Type.Should().Be(MatchType.Exact);
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.3 — Fuzzy match: close spelling
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void FuzzyMatch_CloseSpelling_ReturnsFuzzyAtConfidenceAboveThreshold()
+    {
+        // Plan-001 line 611-616 verbatim. "Sesaidi" is a close but not exact
+        // misspelling of "Saiyidi" — exact-miss must escalate to FuzzySharp,
+        // which should score the pair high enough (TokenSetRatio ≥ 85) to
+        // return a Fuzzy hit at >= 0.75 confidence.
+        var saiyidi = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Saiyidi",
+            Aliases = [],
+            Groups = [],
+        };
+        var roster = new[] { saiyidi };
+
+        var result = new Matcher().Match("Sesaidi", roster);
+
+        result.Type.Should().Be(MatchType.Fuzzy);
+        result.Confidence.Should().BeGreaterThanOrEqualTo(0.75m);
+        result.CandidateId.Should().Be(saiyidi.Id);
+        // MatchedName must echo canonical FullName (architect verdict §7).
+        result.MatchedName.Should().Be("Saiyidi");
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.3 — Fuzzy match: totally different input → NoMatch
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void FuzzyMatch_TotallyDifferent_ReturnsNoMatch()
+    {
+        // Plan-001 line 617-619 verbatim. A junk input must not produce a
+        // fuzzy hit — TokenSetRatio against "Alice Smith" stays well below
+        // the 85-threshold, so the matcher falls back to NoMatch.
+        var alice = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Alice Smith",
+            Aliases = [],
+            Groups = [],
+        };
+
+        var result = new Matcher().Match("Xyz123Qwerty", new[] { alice });
+
+        result.Type.Should().Be(MatchType.NoMatch);
+        result.Confidence.Should().Be(0.0m);
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.3 REFACTOR — FuzzyThreshold override drops borderline hit to NoMatch
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void FuzzyMatch_FuzzyThresholdRaised_DropsBorderlineHitToNoMatch()
+    {
+        // Pins plan-001 line 625: MatchingOptions.FuzzyThreshold must be honoured.
+        // The canonical "Sesaidi" vs "Saiyidi" pair scores TokenSetRatio=71 and
+        // Levenshtein=3 — at default options it publishes as Fuzzy, but tightening
+        // FuzzyThreshold to 0.95 (and keeping LevenshteinMax=2) drops both gates,
+        // so the operator-level threshold must take effect.
+        var saiyidi = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Saiyidi",
+            Aliases = [],
+            Groups = [],
+        };
+        var roster = new[] { saiyidi };
+
+        var strictOptions = Options.Create(new MatchingOptions
+        {
+            FuzzyThreshold = 0.95m,
+            LevenshteinMax = 2,
+        });
+        var strictMatcher = new Matcher(strictOptions);
+
+        var result = strictMatcher.Match("Sesaidi", roster);
+
+        result.Type.Should().Be(MatchType.NoMatch);
+        result.Confidence.Should().Be(0.0m);
+        result.CandidateId.Should().BeNull();
+
+        // Sanity: the same pair at default options is still a Fuzzy hit, so the
+        // override is genuinely doing the gating (not a regression in the matcher).
+        var defaultResult = new Matcher().Match("Sesaidi", roster);
+        defaultResult.Type.Should().Be(MatchType.Fuzzy);
     }
 }

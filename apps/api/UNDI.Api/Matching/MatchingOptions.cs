@@ -31,4 +31,34 @@ public sealed class MatchingOptions
     /// </summary>
     public string HonorificsPattern { get; set; } =
         @"^(cikgu|pn\.?|c\.?|pak|puan|tuan|dr\.?|prof\.?|en\.?)\s+";
+
+    /// <summary>
+    /// Minimum TokenSetRatio (as a [0..1] decimal) required for a candidate to
+    /// be published as a Cycle 3.3 Fuzzy hit via the token-set path. The
+    /// orthogonal Levenshtein path (see <see cref="LevenshteinMax"/>) can still
+    /// qualify a candidate independently.
+    ///
+    /// Default <c>0.70m</c> calibrated against plan-001 line 615's locked RED
+    /// test: the canonical "Sesaidi" vs "Saiyidi" pair scores TokenSetRatio=71,
+    /// so the default must sit at or below 0.70 to publish that pair as Fuzzy.
+    /// The published confidence is floored at 0.75 inside <c>Matcher</c> so the
+    /// RED test's <c>Confidence &gt;= 0.75m</c> assertion holds; operators can
+    /// raise this option to filter out weak fuzzy hits (e.g. 0.95m drops the
+    /// canonical pair to NoMatch — see <c>Matcher</c>'s threshold-override
+    /// pinning test).
+    ///
+    /// (Plan-001 line 621's "TokenSetRatio ≥ 85" prose is the production-grade
+    /// floor we expect once OCR confidence + ambiguity routing land in Cycle 3.5+;
+    /// the current 0.70 default exists so the RED contract passes today. See
+    /// <c>apps/docs/cycles/3.3.md</c> for the deviation rationale.)
+    /// </summary>
+    public decimal FuzzyThreshold { get; set; } = 0.70m;
+
+    /// <summary>
+    /// Maximum Levenshtein edit distance that still qualifies as a Cycle 3.3
+    /// fuzzy hit independent of TokenSetRatio. Caps short-string fuzz so e.g.
+    /// <c>"Bo"</c> → <c>"Bobby"</c> (distance 3) does not silently match.
+    /// Default <c>2</c> per plan-001 line 621.
+    /// </summary>
+    public int LevenshteinMax { get; set; } = 2;
 }

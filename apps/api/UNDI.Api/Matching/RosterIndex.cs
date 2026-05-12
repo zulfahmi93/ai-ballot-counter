@@ -14,10 +14,23 @@ public sealed class RosterIndex
     // First-wins on normalized-key collision; later cycles handle disambiguation.
     private readonly Dictionary<string, Candidate> _byKey;
 
-    private RosterIndex(Dictionary<string, Candidate> byKey)
+    // Materialized roster — used by fuzzy/phonetic tiers that must score every
+    // candidate (Cycle 3.3+), not just probe a key. Kept internal so the
+    // public surface stays unchanged.
+    private readonly IReadOnlyList<Candidate> _candidates;
+
+    private RosterIndex(Dictionary<string, Candidate> byKey, IReadOnlyList<Candidate> candidates)
     {
         _byKey = byKey;
+        _candidates = candidates;
     }
+
+    /// <summary>
+    /// All candidates in the roster, in source order. Used by fuzzy/phonetic
+    /// match tiers that must score against every candidate. Internal — callers
+    /// outside the matching pipeline should not depend on iteration order.
+    /// </summary>
+    internal IReadOnlyList<Candidate> Candidates => _candidates;
 
     /// <summary>
     /// Builds a <see cref="RosterIndex"/> from <paramref name="roster"/>.
@@ -30,9 +43,12 @@ public sealed class RosterIndex
         ArgumentNullException.ThrowIfNull(roster);
 
         var byKey = new Dictionary<string, Candidate>(StringComparer.Ordinal);
+        var candidates = new List<Candidate>();
 
         foreach (var candidate in roster)
         {
+            candidates.Add(candidate);
+
             // First-wins on normalized-key collision; later cycles handle disambiguation.
             var fullNameKey = Normalizer.Prepare(candidate.FullName);
             byKey.TryAdd(fullNameKey, candidate);
@@ -44,7 +60,7 @@ public sealed class RosterIndex
             }
         }
 
-        return new RosterIndex(byKey);
+        return new RosterIndex(byKey, candidates);
     }
 
     /// <summary>
