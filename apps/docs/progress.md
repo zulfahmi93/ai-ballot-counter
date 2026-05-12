@@ -33,7 +33,7 @@
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
 | 2.1 | Honorific normalizer | ✅ | `bf5e452` | [2.1.md](cycles/2.1.md) |
-| 2.2 | Gemini client contract | ⬜ | — | — |
+| 2.2 | Gemini client contract | ✅ | _pending commit_ | [2.2.md](cycles/2.2.md) |
 | 2.3 | POST /ocr endpoint | ⬜ | — | — |
 | 2.4 | Error responses | ⬜ | — | — |
 | 2.5 | MLOps metrics | ⬜ | — | — |

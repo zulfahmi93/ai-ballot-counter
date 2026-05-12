@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -42,18 +43,78 @@ _JSON_B = json.dumps(_ROSTER_B)
 # The fixture wraps generate_content to track invocations.
 
 
+def _is_part_like(item: Any) -> bool:
+    """Return True if *item* looks like a google.genai ``Part`` object.
+
+    A Part-like object satisfies at least one of:
+    - has a ``from_bytes`` attribute (class-level factory method on real Part)
+    - has a ``from_uri``  attribute (class-level factory method on real Part)
+    - its class is literally named ``"Part"`` (covers the real SDK type when
+      the SDK is installed but type-checked via isinstance is impractical)
+
+    This mirrors architect decision 5: binary/URL inputs must be wrapped;
+    Part-like duck-typed objects are accepted.
+    """
+    return (
+        hasattr(item, "from_bytes")
+        or hasattr(item, "from_uri")
+        or type(item).__name__ == "Part"
+    )
+
+
+def _validate_contents(contents: Any) -> None:
+    """Raise ``TypeError`` if *contents* contains a raw ``bytes`` value or a
+    bare URL string (``http://``, ``https://``, ``gs://``).
+
+    Rationale (Cycle 1.3 post-APPROVED lesson): the real google-genai SDK
+    rejects raw bytes / URL strings with INVALID_ARGUMENT — binary and URL
+    inputs must be wrapped in a ``Part``.  The unit-test fake mirrors this so
+    the same class of bug is caught at unit-test time rather than only at
+    integration-test time.
+
+    Strings that are *not* bare URLs (e.g. the SYSTEM_PROMPT or USER_TEMPLATE
+    body) are allowed; they are regular text content, not resource references.
+    Existing Cycle 1.3 tests pass through ``_build_image_part`` which already
+    wraps bytes in a Part — they must keep working unmodified.
+    """
+    if not hasattr(contents, "__iter__") or isinstance(contents, (str, bytes)):
+        return
+    for item in contents:
+        if isinstance(item, bytes):
+            raise TypeError(
+                "contents must wrap binary/URL inputs in a Part-like object; "
+                f"got raw bytes of length {len(item)}"
+            )
+        if isinstance(item, str) and item.startswith(("http://", "https://", "gs://")):
+            raise TypeError(
+                "contents must wrap binary/URL inputs in a Part-like object; "
+                f"got bare URL string: {item!r}"
+            )
+
+
 class _FakeModels:
     """Fake `.models` namespace on the Gemini client.
 
     Routes responses by call number so a two-image test receives distinct
     payloads without inspecting actual image bytes.
+
+    Contents-validation guard (architect decision 5, Cycle 2.2):
+    ``generate_content`` raises ``TypeError`` when ``contents`` contains a raw
+    ``bytes`` value or a bare URL string that starts with ``http://``,
+    ``https://``, or ``gs://``.  Part-like duck-typed objects pass through.
+    Existing Cycle 1.3 tests already wrap via ``_build_image_part`` and are
+    therefore unaffected.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, text: str | None = None) -> None:
         self._call_count = 0
+        self._text = text  # when set, every call returns this text
 
     def generate_content(self, **kwargs: object) -> SimpleNamespace:
+        _validate_contents(kwargs.get("contents", []))
         self._call_count += 1
+        if self._text is not None:
+            return SimpleNamespace(text=self._text)
         payload = _JSON_A if self._call_count == 1 else _JSON_B
         return SimpleNamespace(text=payload)
 
@@ -66,8 +127,63 @@ class _FakeGeminiClient:
     each fixture call creates a fresh ``_FakeModels`` with its own counter.
     """
 
-    def __init__(self) -> None:
-        self.models = _FakeModels()
+    def __init__(self, text: str | None = None) -> None:
+        self.models = _FakeModels(text=text)
+
+
+def make_fake_gemini_client(text: str) -> _FakeGeminiClient:
+    """Factory — return a ``_FakeGeminiClient`` whose every ``generate_content``
+    call returns ``SimpleNamespace(text=text)``.
+
+    Design choice: exposing a public factory (rather than importing the private
+    class) keeps ``TestFakeClientContentsValidation`` decoupled from the
+    internal class name while still exercising the real guard logic.
+    """
+    return _FakeGeminiClient(text=text)
+
+
+# ---------------------------------------------------------------------------
+# Canned Cycle 2.2 OCR extraction payload — valid against OcrExtraction /
+# CellResult schema (architect decision 2).
+# ---------------------------------------------------------------------------
+
+_EXTRACT_JSON = json.dumps(
+    {
+        "cells": [
+            {
+                "category_id": "c1",
+                "raw_text": "Alice S.",
+                "matched_value_id": "v1",
+                "matched_value_name": "Alice Smith",
+                "confidence": 0.92,
+                "rosak": False,
+                "multi_name": False,
+            }
+        ]
+    }
+)
+
+
+# ---------------------------------------------------------------------------
+# Sentinel exception used by fake_genai_quota (architect decision 3).
+#
+# GREEN must catch any exception where ``exc.code == 429`` and map it to
+# ``OcrQuotaError``.  Using a sentinel avoids a hard dependency on the real
+# google.genai error types in the unit suite — the real SDK raises
+# ``google.genai.errors.ClientError`` (or similar) with the same ``code``
+# attribute.  GREEN can either:
+#   (a) catch ``Exception`` and inspect ``.code``, or
+#   (b) also catch the real SDK type alongside the sentinel.
+# Either mapping satisfies this test.
+# ---------------------------------------------------------------------------
+
+
+class _QuotaSentinel(Exception):
+    """Fake quota-exceeded error.  Carries ``code = 429`` as a contract hint
+    for GREEN: map any exception with ``exc.code == 429`` → ``OcrQuotaError``.
+    """
+
+    code: int = 429
 
 
 @pytest.fixture()
@@ -80,3 +196,148 @@ def fake_gemini_client_two_images() -> _FakeGeminiClient:
     name (Ahmad Zulkifli) for the dedup test.
     """
     return _FakeGeminiClient()
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2.2 fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def fake_genai_extract() -> _FakeGeminiClient:
+    """Fake client that returns a valid single-cell OcrExtraction JSON payload.
+
+    Used by ``TestExtractMethod.test_extract_returns_cell_results``.
+    The canned response conforms to architect decision 2 (CellResult schema).
+    """
+    return make_fake_gemini_client(_EXTRACT_JSON)
+
+
+@pytest.fixture()
+def fake_genai_bad_json() -> _FakeGeminiClient:
+    """Fake client whose ``generate_content`` returns malformed JSON.
+
+    Intentionally *not* just a schema mismatch — the text is syntactically
+    invalid JSON so ``json.JSONDecodeError`` fires, which GREEN must map to
+    ``OcrParseError`` (architect decision 3).
+    """
+    return make_fake_gemini_client("not valid json {{{")
+
+
+class _FakeModelsRaisingQuota:
+    """``models`` stub that raises ``_QuotaSentinel`` (code=429) on every call."""
+
+    def generate_content(self, **kwargs: object) -> SimpleNamespace:  # noqa: ARG002
+        _validate_contents(kwargs.get("contents", []))
+        raise _QuotaSentinel("quota exceeded (fake)")
+
+
+class _FakeGeminiClientQuota:
+    """Fake Gemini client for quota-error tests.
+
+    ``generate_content`` raises ``_QuotaSentinel`` with ``code == 429``.
+    GREEN contract: catch exception where ``exc.code == 429`` → ``OcrQuotaError``.
+    """
+
+    def __init__(self) -> None:
+        self.models = _FakeModelsRaisingQuota()
+
+
+@pytest.fixture()
+def fake_genai_quota() -> _FakeGeminiClientQuota:
+    """Fake client that raises a 429-coded sentinel exception on every call."""
+    return _FakeGeminiClientQuota()
+
+
+@pytest.fixture()
+def fake_gemini_factory():
+    """Return the ``make_fake_gemini_client`` factory for use in tests.
+
+    This fixture exists because ``conftest.py`` is loaded by pytest as a plugin
+    — not as a regular importable module — so ``from conftest import ...`` fails
+    when ``tests/`` is not on ``sys.path`` (``pythonpath = ["."]`` in
+    ``pyproject.toml`` adds only the service root, not the tests sub-dir).
+
+    Tests that need to construct a ``_FakeGeminiClient`` directly should accept
+    this fixture and call ``fake_gemini_factory(text)`` instead of
+    ``make_fake_gemini_client(text)`` via direct import.
+    """
+    return make_fake_gemini_client
+
+
+# ---------------------------------------------------------------------------
+# Scripted fake factory — for retry-behaviour tests (Cycle 2.2 REFACTOR)
+# ---------------------------------------------------------------------------
+
+
+class _ScriptedFakeModels:
+    """``models`` stub that replays a fixed sequence of per-call behaviors.
+
+    Each entry in ``behaviors`` is either:
+    - An ``Exception`` instance → that call raises the exception.
+    - A ``str`` → that call returns ``SimpleNamespace(text=<str>)``.
+
+    When all scripted behaviors are exhausted any further call raises
+    ``IndexError`` so tests catch accidental over-calling immediately.
+
+    Contents-validation (Cycle 1.3 follow-up) still fires on every call.
+    """
+
+    def __init__(self, behaviors: list[Exception | str]) -> None:
+        self._behaviors = list(behaviors)
+        self.call_count = 0
+
+    def generate_content(self, **kwargs: object) -> SimpleNamespace:
+        _validate_contents(kwargs.get("contents", []))
+        if self.call_count >= len(self._behaviors):
+            raise IndexError(
+                f"_ScriptedFakeModels exhausted after {len(self._behaviors)} call(s); "
+                f"got unexpected call #{self.call_count + 1}"
+            )
+        behavior = self._behaviors[self.call_count]
+        self.call_count += 1
+        if isinstance(behavior, Exception):
+            raise behavior
+        return SimpleNamespace(text=behavior)
+
+
+class _ScriptedFakeGeminiClient:
+    """Drop-in DI substitute that replays a fixed call script.
+
+    ``models.call_count`` is exposed so tests can assert exactly how many
+    times ``generate_content`` was called — critical for pinning retry counts.
+    """
+
+    def __init__(self, behaviors: list[Exception | str]) -> None:
+        self.models = _ScriptedFakeModels(behaviors)
+
+
+def make_scripted_fake_client(behaviors: list[Exception | str]) -> _ScriptedFakeGeminiClient:
+    """Factory — return a client that replays ``behaviors`` one entry per call.
+
+    Args:
+        behaviors: Ordered list of per-call outcomes.  Each item is either
+            an ``Exception`` instance (the call raises it) or a ``str``
+            (the call returns ``SimpleNamespace(text=<str>)``).
+
+    Design choice: a scripted factory makes retry-count assertions
+    deterministic without patching ``tenacity`` internals or using
+    ``unittest.mock`` call-count tracking on anonymous lambdas.  The
+    ``_ScriptedFakeModels.call_count`` attribute is the single source of
+    truth for "how many times did the SDK get called?"
+    """
+    return _ScriptedFakeGeminiClient(behaviors)
+
+
+@pytest.fixture()
+def scripted_fake_factory():
+    """Return the ``make_scripted_fake_client`` factory for use in tests.
+
+    Parallel to ``fake_gemini_factory`` — avoids direct conftest imports.
+    Use in tests as::
+
+        def test_foo(scripted_fake_factory):
+            fake = scripted_fake_factory([OcrNetworkError("boom"), valid_json])
+            ...
+    """
+    return make_scripted_fake_client
