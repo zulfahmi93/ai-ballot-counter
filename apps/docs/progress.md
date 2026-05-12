@@ -45,7 +45,7 @@
 | 3.1 | Exact + alias match | ✅ | `1677d93` | [3.1.md](cycles/3.1.md) |
 | 3.2 | Honorific + diacritic normalize | ✅ | `ee7865d` | [3.2.md](cycles/3.2.md) |
 | 3.3 | Fuzzy match | ✅ | `d6c3fdb` | [3.3.md](cycles/3.3.md) |
-| 3.4 | Phonetic match | ✅ | `pending` | [3.4.md](cycles/3.4.md) |
+| 3.4 | Phonetic match | ✅ | `1570828` | [3.4.md](cycles/3.4.md) |
 | 3.5 | Multi-match ambiguity | ⬜ | — | — |
 | 3.6 | Group eligibility pre-filter | ⬜ | — | — |
 | 3.7 | Confidence routing | ⬜ | — | — |
