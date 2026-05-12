@@ -111,6 +111,14 @@ The `/tdd` skill is available when the user invokes it.
 5. User says "commit" → Claude runs the commit protocol (one cycle = one commit).
 6. Claude writes the next-cycle prompt; user clears context and pastes it to restart.
 
+## Cycle orchestration
+
+Running a TDD cycle? **Read `.claude/CYCLE_PLAYBOOK.md` first.** Playbook covers: subagent prompt skeleton, reviewer hallucination guard, `SendMessage` vs `Agent` choice, progress + cycle-notes format, test harness conventions, commit prefix rules.
+
+**Architecture gate (must not be silently skipped):** every cycle in `apps/docs/plan-001.md` carries an `**Architecture review:**` field — one of `required (<reviewer>, <reason>)`, `deferred to Cycle <X.Y>`, or `none — <reason>`. Orchestrator reads the field and follows it. **Missing field → STOP, ask user.** No orchestrator-side judgment.
+
+Cycle notes live one-file-per-cycle at `apps/docs/cycles/<X.Y>.md`. `apps/docs/progress.md` stays as a status table + 1-line summary per cycle, no inline notes.
+
 ## Commit policy
 
 - Never auto-commit. Only on explicit "commit" / "let's commit".
