@@ -34,7 +34,7 @@
 |---|---|---|---|---|
 | 2.1 | Honorific normalizer | ✅ | `bf5e452` | [2.1.md](cycles/2.1.md) |
 | 2.2 | Gemini client contract | ✅ | `acc50ba` | [2.2.md](cycles/2.2.md) |
-| 2.3 | POST /ocr endpoint | ✅ | _pending commit_ | [2.3.md](cycles/2.3.md) |
+| 2.3 | POST /ocr endpoint | ✅ | `aa0fc76` | [2.3.md](cycles/2.3.md) |
 | 2.4 | Error responses | ⬜ | — | — |
 | 2.5 | MLOps metrics | ⬜ | — | — |
 
