@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="UNDI.Api.Tests/UNDI.Api.Tests.csproj" />
+  <Project Path="UNDI.Api/UNDI.Api.csproj" />
+</Solution>

@@ -17,13 +17,13 @@ services:
 
   api:
     build:
-      context: ../apps/api
+      context: ../apps/api/UNDI.Api
       dockerfile: Dockerfile
     container_name: undi-api
     ports:
       - "5050:5000"
     volumes:
-      - ../apps/api:/app
+      - ../apps/api/UNDI.Api:/app
       - /app/bin
       - /app/obj
     environment:
