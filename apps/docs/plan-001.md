@@ -170,6 +170,15 @@ services/ocr/__pycache__/
 
 **Primary:** `database-engineer` | **Architecture review:** `software-architect` (opus)
 
+> **Status: ✅ shipped.** Final artefacts: `supabase/migrations/001_init.sql` + `supabase/tests/001_init_test.sql` (110 pgTAP assertions, all green on `postgres:16` + `postgresql-16-pgtap`). 3 REFACTOR passes resolved every architect blocker + reviewer `[BLOCKER]`/`[REFACTOR]` finding + 2 actionable `[NIT]`s. Specs below are **the initial cycle spec**; the migration file is the source of truth for the final shape. Notable deltas from the initial GREEN block, all driven by architect / reviewer findings:
+> - Explicit `on delete` per FK (cascade vs restrict vs set null chosen per audit-immutability + roster-edit ergonomics).
+> - `not null` on every required FK (`categories.template_id`, `elections.org_id`, `elections.template_id`, `candidates.election_id`, `ballots.election_id`, `ballot_cells.ballot_id`, `ballot_cells.category_id`, `audit_log.cell_id`).
+> - `rosak_reason_matches_status` table-level invariant: `(status = 'rosak') = (rosak_reason is not null)`.
+> - `ballot_cells.confidence between 0 and 1` (nullable) range check.
+> - `categories.template_id` is `restrict` not `cascade` — avoids impossible chain with `ballot_cells.category_id restrict`.
+> - 4 Phase 3/4 hot-path indexes added in REFACTOR pass 3: partial `ballot_cells (ballot_id) where status='needs_review'`, `audit_log (cell_id)`, `audit_log (actor_id, created_at desc)`, `categories (template_id, display_order)`.
+> - `rosak_reason` value-by-value trigger-condition doc comment block added to `ballot_cells` header.
+
 RED (`sonnet` - `database-engineer`):
 ```sql
 -- pgTAP
@@ -184,6 +193,8 @@ SELECT col_is_null('candidates', 'groups');                  -- nullable = eligi
 ```
 
 GREEN (`sonnet` - `database-engineer`): `supabase/migrations/001_init.sql`
+
+> ⚠️ **Block below is the INITIAL spec only — kept for cycle-history readability.** The final shipped migration includes architect/reviewer-driven additions listed in the "Status" callout above. **See `supabase/migrations/001_init.sql` for the source of truth.**
 
 ```sql
 create table organisations (
@@ -287,7 +298,12 @@ create index on candidates using gin (aliases);
 
 REVIEW (`haiku` - `code-reviewer`): Check GIN indexes on `groups` and `aliases` arrays; verify `rosak_reason` exhaustive for group system; confirm no hardcoded gender check constraints remain; check FK cascade correctness
 
-REFACTOR (`sonnet` - `database-engineer`): Apply feedback; add helper function `candidate_eligible_for_category(candidate_id, category_id) → bool` using `array_length` + `@>` operator; add `updated_at` trigger
+REFACTOR (`sonnet` - `database-engineer`): Apply feedback; add `candidate_eligible_for_category(candidate_id, category_id) → bool` helper (`cardinality()` + `@>`, `LANGUAGE sql STABLE`); add `updated_at` columns + `set_updated_at()` trigger using `clock_timestamp()` (not `now()`/`moddatetime` — must advance within a single tx so in-tx tests + batch updates see the new value).
+
+**Final REFACTOR passes (3 total, all resolved before commit):**
+1. Pass 1 — architect blockers: explicit ON DELETE per FK; `confidence` range check; `rosak_reason_matches_status` invariant; helper fn; updated_at trigger. Reviewer NEEDS FIX.
+2. Pass 2 — reviewer `[REFACTOR]`: tighten 8 required FKs to NOT NULL; add `_chk_fixture` to test harness so CHECK violations fire instead of `not_null_violation`. Reviewer APPROVED.
+3. Pass 3 — fix-now policy: 4 Phase 3/4 hot-path indexes; `confidence` CHECK rewritten to `between 0 and 1`; `rosak_reason` trigger-condition doc comment block. Reviewer APPROVED.
 
 ---
 
