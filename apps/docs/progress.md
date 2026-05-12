@@ -46,7 +46,7 @@
 | 3.2 | Honorific + diacritic normalize | ✅ | `ee7865d` | [3.2.md](cycles/3.2.md) |
 | 3.3 | Fuzzy match | ✅ | `d6c3fdb` | [3.3.md](cycles/3.3.md) |
 | 3.4 | Phonetic match | ✅ | `1570828` | [3.4.md](cycles/3.4.md) |
-| 3.5 | Multi-match ambiguity | ✅ | `<pending>` | [3.5.md](cycles/3.5.md) |
+| 3.5 | Multi-match ambiguity | ✅ | `75f1029` | [3.5.md](cycles/3.5.md) |
 | 3.6 | Group eligibility pre-filter | ⬜ | — | — |
 | 3.7 | Confidence routing | ⬜ | — | — |
 | 3.8 | Group violation routing | ⬜ | — | — |
