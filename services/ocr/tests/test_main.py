@@ -62,3 +62,43 @@ def test_post_ocr_generates_x_request_id_when_absent(client, fake_genai_extract)
     generated = r.headers.get("X-Request-ID")
     assert generated is not None
     assert len(generated) >= 16
+
+
+def test_quota_exceeded_returns_503_with_retry_after(client_quota):
+    """Pins that OcrQuotaError maps to 503 + Retry-After header with expected body."""
+    r = client_quota.post("/ocr", json=_VALID_PAYLOAD)
+    assert r.status_code == 503
+    assert r.headers.get("Retry-After") == "60"
+    body = r.json()
+    assert body == {"error": "quota_exceeded", "retry_after": 60}
+
+
+def test_network_error_returns_502(client_network):
+    """Pins that OcrNetworkError maps to 502 with expected error body."""
+    r = client_network.post("/ocr", json=_VALID_PAYLOAD)
+    assert r.status_code == 502
+    body = r.json()
+    assert body == {"error": "network_error", "retry_after": None}
+    assert "Retry-After" not in r.headers
+
+
+def test_parse_error_returns_500(client_parse_error):
+    """Pins that OcrParseError maps to 500 with expected error body."""
+    r = client_parse_error.post("/ocr", json=_VALID_PAYLOAD)
+    assert r.status_code == 500
+    body = r.json()
+    assert body == {"error": "parse_error", "retry_after": None}
+    assert "Retry-After" not in r.headers
+
+
+def test_error_response_shape_consistent_across_statuses(
+    client_quota, client_network, client_parse_error
+):
+    """Pins that 503/502/500 bodies share the exact same key set: error + retry_after."""
+    r_quota = client_quota.post("/ocr", json=_VALID_PAYLOAD)
+    r_network = client_network.post("/ocr", json=_VALID_PAYLOAD)
+    r_parse = client_parse_error.post("/ocr", json=_VALID_PAYLOAD)
+    expected_keys = {"error", "retry_after"}
+    assert set(r_quota.json().keys()) == expected_keys
+    assert set(r_network.json().keys()) == expected_keys
+    assert set(r_parse.json().keys()) == expected_keys

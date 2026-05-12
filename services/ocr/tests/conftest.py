@@ -249,6 +249,34 @@ def fake_genai_quota() -> _FakeGeminiClientQuota:
     return _FakeGeminiClientQuota()
 
 
+class _FakeModelsRaisingNetwork:
+    """``models`` stub that raises ``OcrNetworkError`` on every call."""
+
+    def generate_content(self, **kwargs: object) -> SimpleNamespace:  # noqa: ARG002
+        _validate_contents(kwargs.get("contents", []))
+        from gemini_client import OcrNetworkError
+
+        raise OcrNetworkError("network down (fake)")
+
+
+class _FakeGeminiClientNetwork:
+    """Fake Gemini client for network-error tests.
+
+    ``generate_content`` raises ``OcrNetworkError`` directly.
+    This bypasses the SDK exception mapping (which is tested in Cycle 2.2).
+    The test exercises only the route's exception handler.
+    """
+
+    def __init__(self) -> None:
+        self.models = _FakeModelsRaisingNetwork()
+
+
+@pytest.fixture()
+def fake_genai_network() -> _FakeGeminiClientNetwork:
+    """Fake client that raises OcrNetworkError on every call."""
+    return _FakeGeminiClientNetwork()
+
+
 @pytest.fixture()
 def fake_gemini_factory():
     """Return the ``make_fake_gemini_client`` factory for use in tests.
@@ -360,6 +388,60 @@ def client(fake_genai_extract):
     from gemini_client import GeminiOCRClient
 
     app.dependency_overrides[get_gemini_client] = lambda: GeminiOCRClient(fake_genai_extract)
+    try:
+        with TestClient(app) as tc:
+            yield tc
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client_quota(fake_genai_quota):
+    """FastAPI TestClient with quota-error fake injected.
+
+    Pins that OcrQuotaError exceptions are mapped to HTTP 503 + Retry-After header.
+    """
+    from fastapi.testclient import TestClient
+    from main import app, get_gemini_client
+    from gemini_client import GeminiOCRClient
+
+    app.dependency_overrides[get_gemini_client] = lambda: GeminiOCRClient(fake_genai_quota)
+    try:
+        with TestClient(app) as tc:
+            yield tc
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client_network(fake_genai_network):
+    """FastAPI TestClient with network-error fake injected.
+
+    Pins that OcrNetworkError exceptions are mapped to HTTP 502.
+    """
+    from fastapi.testclient import TestClient
+    from main import app, get_gemini_client
+    from gemini_client import GeminiOCRClient
+
+    app.dependency_overrides[get_gemini_client] = lambda: GeminiOCRClient(fake_genai_network)
+    try:
+        with TestClient(app) as tc:
+            yield tc
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client_parse_error(fake_genai_bad_json):
+    """FastAPI TestClient with parse-error fake injected.
+
+    Pins that OcrParseError exceptions are mapped to HTTP 500.
+    """
+    from fastapi.testclient import TestClient
+    from main import app, get_gemini_client
+    from gemini_client import GeminiOCRClient
+
+    app.dependency_overrides[get_gemini_client] = lambda: GeminiOCRClient(fake_genai_bad_json)
     try:
         with TestClient(app) as tc:
             yield tc
