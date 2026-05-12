@@ -1,0 +1,45 @@
+# Secrets
+.env
+*.env.local
+*.env.*.local
+
+# Legacy CLI + data (per plan: test fixtures only, never committed)
+ballots/
+processed/
+teachers/
+review.py
+review-progress.json
+
+# Next.js
+apps/web/.next/
+apps/web/node_modules/
+apps/web/out/
+apps/web/.turbo/
+apps/web/next-env.d.ts
+
+# .NET
+apps/api/bin/
+apps/api/obj/
+*.user
+*.suo
+
+# Python
+services/ocr/__pycache__/
+services/ocr/.pytest_cache/
+services/ocr/.venv/
+services/ocr/venv/
+**/*.pyc
+
+# Docker
+.docker/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+npm-debug.log*

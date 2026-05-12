@@ -1,0 +1,1045 @@
+# UNDI — Build Plan (v5)
+
+> Caveman mode active. `/tdd` skill for every RED→GREEN→REFACTOR cycle.
+
+## Context
+
+UNDI: **generic ballot scanning platform**. Works for any handwritten voting form where votes must come from a predefined roster. Coordinator defines categories, assigns group tags to candidates, links group requirements to categories. App scans images, OCR matches handwriting to eligible candidates, routes uncertain cells to review, produces auditable tally.
+
+**Examples of how the same system handles different ballots:**
+
+| Use case | Category | required_group | Candidates (groups) |
+|---|---|---|---|
+| School awards | Guru Paling Segak | M | Teachers (M or F) |
+| Car competition | Most gempak sedan car | Sedan | Proton Saga (Sedan), Proton X50 (SUV) |
+| Best dad | Most Hardworking Dad | null (any) | Any parent |
+
+Same schema, same engine, different data.
+
+**Data rules:**
+- `ballots/*.jpeg` → test fixtures only
+- `teachers/1.jpeg`, `teachers/2.jpeg` → roster seed (Gemini extraction)
+- `processed/*` → ignore
+- `review.py` → do not touch or reference
+- Categories defined by ballot image via Phase 6 (not hardcoded)
+- Prerequisites RESOLVED: Gemini API key + Supabase in `.env`
+
+---
+
+## Stack (LTS / latest stable, May 2026)
+
+| Layer | Tech | Version |
+|---|---|---|
+| Frontend | Next.js + TypeScript + Tailwind CSS + shadcn/ui | Next.js 16.2, Tailwind 4.2, shadcn/ui v4 |
+| State/forms | TanStack Query v5 + react-hook-form + zod | TQ 5.100.9 |
+| Backend | .NET 10 Minimal API + EF Core 10 (Npgsql) | **.NET 10 LTS** |
+| OCR | Python 3.13 + FastAPI 0.136.1 + Gemini 2.5 Flash-Lite | — |
+| Fuzzy match | FuzzySharp + Double Metaphone | .NET |
+| DB / Auth / Storage | Supabase | supabase-js 2.105.4 |
+| Queue | System.Threading.Channels | .NET 10 built-in |
+| Proxy | Caddy | latest |
+| Hosting | Hetzner CPX21 SG | ~€8/mo |
+
+---
+
+## TDD cycle format
+
+```
+CYCLE X.Y — [behavior name]
+RED      (Model - Agent):          exact failing test assertions
+GREEN    (Model - Agent):          minimal code to pass
+REVIEW   (Model - code-reviewer):  issues list; never writes code
+REFACTOR (Model - Agent):          domain expert applies review feedback
+```
+
+**Model rules:**
+
+| Test complexity | RED | GREEN | REVIEW | REFACTOR |
+|---|---|---|---|---|
+| Simple structural | `haiku` | `sonnet` | `haiku` | `sonnet` |
+| Behavioral contract (defines rules/interface) | `sonnet` | `sonnet` | `haiku` | `sonnet` |
+| Architecture / LLM design | `opus` | — | — | — |
+
+**Agent roles:**
+
+| Agent | Role in TDD |
+|---|---|
+| `software-architect` | Architecture only — NOT RED or GREEN |
+| `llm-architect` | Prompt design, multi-model routing, inference architecture |
+| `ai-engineer` | AI pipeline design, accuracy benchmarking, confidence calibration |
+| `mlops-engineer` | Monitoring, metrics, feedback loops, model drift |
+| `python-expert` | Python code — RED, GREEN, REFACTOR |
+| `dotnet-expert` | .NET code — RED, GREEN, REFACTOR |
+| `react-expert` | Next.js code — RED, GREEN, REFACTOR |
+| `database-engineer` | SQL, migrations — RED, GREEN, REFACTOR |
+| `supabase-expert` | RLS, realtime, storage config |
+| `test-engineer` | Cross-cutting test strategy, test doubles |
+| `code-reviewer` | REVIEW only — identifies issues, never writes code |
+| `uiux-expert` | UX decisions, component design |
+| `devops-engineer` | Docker, Caddy, Hetzner |
+
+---
+
+## Core concept: Group eligibility (replaces hardcoded gender)
+
+Candidates have **`groups: text[]`** — zero or more free-text tags (e.g. `["M"]`, `["Sedan"]`, `["SUV","Crossover"]`, `[]` = unrestricted).
+
+Categories have **`required_group: text`** — null means any candidate valid; a value means only candidates with that tag in their groups are eligible.
+
+Elections have **`group_policy: strict | permissive`**:
+- **strict** (default): `.NET API pre-filters candidates to eligible only before sending to OCR`. Wrong-group name written → OCR returns no-match → `Rosak(GroupViolation)`.
+- **permissive**: all candidates sent to OCR. If match found but candidate lacks required group → `NeedsReview` (reviewer decides).
+
+**Car example in practice:**
+```sql
+-- candidates
+('Proton Saga',  '{"Sedan"}'),  ('Proton X50', '{"SUV"}')
+
+-- categories
+('Most gempak sedan car', required_group='Sedan'),
+('Most gempak SUV car',   required_group='SUV')
+
+-- strict mode: OCR for "Most gempak sedan car" only receives Saga/Persona/Bezza
+-- voter writes "X50" → OCR sees no sedans matching → no_match → Rosak(GroupViolation)
+-- permissive mode: OCR receives all cars → X50 matches → GroupWarning → NeedsReview
+```
+
+---
+
+## Project root structure
+
+```
+ballot-counter/              ← project root (git init here)
+├── .claude/
+├── .env                     ← credentials (git-ignored)
+├── .env.example
+├── .gitignore
+├── app/docs/
+├── apps/
+│   ├── web/                 ← Next.js 16
+│   └── api/                 ← .NET 10
+├── services/
+│   └── ocr/                 ← Python 3.13 FastAPI
+├── supabase/
+│   ├── migrations/
+│   └── seed.sql
+├── infra/
+│   ├── docker-compose.yml
+│   └── Caddyfile
+└── README.md
+```
+
+**.gitignore additions:**
+```
+ballots/
+processed/
+teachers/
+review.py
+review-progress.json
+.env
+*.env.local
+apps/web/.next/
+apps/api/bin/
+apps/api/obj/
+services/ocr/__pycache__/
+```
+
+---
+
+## Phase 0 — Repo scaffold (≤ 1 h)
+
+**Gate:** `docker compose up` → all three services return 200 at `/health`.
+
+**Agent:** `devops-engineer` | **Model:** Haiku | No TDD cycles
+
+1. `git init` + `.gitignore`
+2. `npx create-next-app@16 apps/web --typescript --tailwind --app --eslint`
+3. `dotnet new webapi apps/api --no-https` (target `net10.0`)
+4. `services/ocr/main.py` FastAPI stub
+5. `infra/docker-compose.yml` (web:3000, api:5000, ocr:8000)
+6. `GET /health` on api + ocr → `{"status":"ok"}`
+7. `.env.example` with all keys
+
+---
+
+## Phase 1 — Supabase schema + seed (≤ 2.5 h)
+
+**Gate:** Migrations clean; EF Core scaffold generates `ApplicationDbContext`; seed loads candidates from `teachers/*.jpeg`.
+
+### CYCLE 1.1 — Core schema migration
+
+**Primary:** `database-engineer` | **Architecture review:** `software-architect` (opus)
+
+RED (`sonnet` - `database-engineer`):
+```sql
+-- pgTAP
+SELECT has_table('ballot_cells');
+SELECT has_fk('ballot_cells', 'ballot_id', 'ballots', 'id');
+SELECT col_not_null('ballot_cells', 'status');
+SELECT col_has_check('ballot_cells', 'status');
+SELECT col_has_check('ballot_cells', 'rosak_reason');
+SELECT col_type_is('candidates', 'groups', 'text[]');       -- array, no enum constraint
+SELECT col_is_null('categories', 'required_group');          -- nullable = any group OK
+SELECT col_is_null('candidates', 'groups');                  -- nullable = eligible anywhere
+```
+
+GREEN (`sonnet` - `database-engineer`): `supabase/migrations/001_init.sql`
+
+```sql
+create table organisations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz default now()
+);
+
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  org_id uuid references organisations,
+  role text check (role in ('admin','reviewer')) default 'reviewer'
+);
+
+create table ballot_templates (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid references organisations,
+  name text not null,
+  description text,
+  created_at timestamptz default now()
+);
+
+-- categories: voting fields on a ballot
+-- required_group: null = any candidate eligible
+--                 text = only candidates whose groups[] contains this value are eligible
+create table categories (
+  id uuid primary key default gen_random_uuid(),
+  template_id uuid references ballot_templates on delete cascade,
+  title text not null,
+  required_group text,         -- free text, e.g. 'M', 'F', 'Sedan', 'SUV', null
+  display_order int not null,
+  required bool default true
+);
+
+-- elections: live instance of a template
+-- group_policy: strict = pre-filter candidates before OCR
+--               permissive = all candidates sent, group mismatch → NeedsReview
+create table elections (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid references organisations,
+  template_id uuid references ballot_templates,
+  name text not null,
+  status text check (status in ('draft','active','closed')) default 'draft',
+  group_policy text check (group_policy in ('strict','permissive')) default 'strict',
+  created_at timestamptz default now()
+);
+
+-- candidates: valid ballot values (teachers, cars, people, anything)
+-- groups: free-text tags, e.g. {'M'}, {'Sedan'}, {'SUV','Crossover'}, {}
+-- empty/null groups = eligible for all categories regardless of required_group
+create table candidates (
+  id uuid primary key default gen_random_uuid(),
+  election_id uuid references elections on delete cascade,
+  full_name text not null,
+  groups text[] default '{}',
+  aliases text[] default '{}'
+);
+
+create table ballots (
+  id uuid primary key default gen_random_uuid(),
+  election_id uuid references elections on delete cascade,
+  image_url text not null,
+  status text check (status in ('queued','processing','done','error')) default 'queued',
+  error_message text,
+  created_at timestamptz default now()
+);
+
+-- rosak_reason: group_violation | no_match | illegible | empty_required | multi_name
+create table ballot_cells (
+  id uuid primary key default gen_random_uuid(),
+  ballot_id uuid references ballots on delete cascade,
+  category_id uuid references categories,
+  raw_ocr_text text,
+  suggested_candidate_id uuid references candidates,
+  confidence numeric(4,3),
+  status text check (status in ('accepted','needs_review','rosak')) not null default 'needs_review',
+  rosak_reason text check (rosak_reason in ('group_violation','no_match','illegible','empty_required','multi_name')),
+  override_candidate_id uuid references candidates,
+  override_by uuid references profiles,
+  override_at timestamptz
+);
+
+create table audit_log (
+  id bigserial primary key,
+  cell_id uuid references ballot_cells,
+  actor_id uuid references profiles,
+  action text not null check (action in ('auto_accepted','auto_rosak','overridden','confirmed_rosak','review_accepted')),
+  from_candidate_id uuid references candidates,
+  to_candidate_id uuid references candidates,
+  notes text,
+  created_at timestamptz default now()
+);
+
+create index on ballot_cells (ballot_id, status);
+create index on ballot_cells (category_id);
+create index on ballots (election_id, status);
+create index on candidates (election_id);
+create index on candidates using gin (groups);      -- fast group filter
+create index on candidates using gin (aliases);
+```
+
+REVIEW (`haiku` - `code-reviewer`): Check GIN indexes on `groups` and `aliases` arrays; verify `rosak_reason` exhaustive for group system; confirm no hardcoded gender check constraints remain; check FK cascade correctness
+
+REFACTOR (`sonnet` - `database-engineer`): Apply feedback; add helper function `candidate_eligible_for_category(candidate_id, category_id) → bool` using `array_length` + `@>` operator; add `updated_at` trigger
+
+---
+
+### CYCLE 1.2 — EF Core DbContext + group filtering
+
+**Primary:** `dotnet-expert`
+
+RED (`haiku` - `dotnet-expert`):
+```csharp
+[Fact] void ResolveDbContext_FromDI_Succeeds() { ... }
+[Fact] void Candidate_Groups_IsStringArray() { /* DbSet<Candidate>.First().Groups is string[] */ }
+[Fact] void Category_RequiredGroup_IsNullable() { /* can be null */ }
+[Fact] void BallotCell_HasNavigations_ToCandidateAndCategory() { ... }
+```
+
+GREEN (`sonnet` - `dotnet-expert`): `dotnet ef dbcontext scaffold`; configure `string[]` via `HasColumnType("text[]")`; nullable `RequiredGroup`
+
+REVIEW (`haiku` - `code-reviewer`): Check array column mapping; verify nullable RequiredGroup; check enum converters for Status and RosaKReason
+
+REFACTOR (`sonnet` - `dotnet-expert`): Extract `IEntityTypeConfiguration<T>` per entity; helper `GetEligibleCandidates(categoryId)` on context
+
+---
+
+### CYCLE 1.3 — Roster seed from teacher images
+
+**Primary:** `ai-engineer` (extraction design) + `python-expert` (code)
+
+RED (`sonnet` - `ai-engineer` + `python-expert`):
+```python
+def test_extract_returns_valid_candidates():
+    result = extract_teachers_from_image("teachers/1.jpeg")
+    assert len(result) >= 10
+    assert all("full_name" in t for t in result)
+    assert all(isinstance(t.get("groups", []), list) for t in result)
+    assert len({t["full_name"].upper() for t in result}) == len(result)  # no dupes
+    # groups can be ['M'], ['F'], or [] — no hardcoded values enforced
+```
+
+GREEN (`sonnet` - `python-expert`): `infra/scripts/extract_teachers.py`; Gemini Flash-Lite on both `teachers/*.jpeg`; prompt: "Extract all names from this roster. For each, identify group tags if visible (e.g. gender M/F from context, or any classification column). Return JSON: [{full_name, groups: []}]"; merge + dedup
+
+REVIEW (`haiku` - `code-reviewer`): Check groups default to [] not null; verify uppercase dedup; check both images merged
+
+REFACTOR (`sonnet` - `python-expert`): CLI flag `--output-sql`; output `supabase/seed.sql`
+
+---
+
+## Phase 2 — Python OCR service (≤ 3 h)
+
+**Gate:** `pytest -q` passes; integration test on `ballots/b-00001.jpeg` returns ≥ 8 cells, confidence ≥ 0.40.
+
+### Preliminary Gemini prompt design (by `llm-architect`, opus)
+
+Design decisions:
+1. **Single image, all categories at once** — avoids N re-uploads per ballot
+2. **Eligible candidates pre-filtered by .NET** before sending to OCR (strict mode) — Gemini only sees valid options, can't match ineligible ones
+3. **`response_mime_type="application/json"`** — eliminates prose parsing failures
+4. **Aliases included in payload** — Gemini matches against full_name + aliases
+5. **Conservative confidence calibration** — "0.6 > uncertain 0.9" rule prevents wrong auto-accepts
+6. **Honorific list injected from config** — not hardcoded, supports any domain
+
+```python
+# services/ocr/prompts.py
+
+SYSTEM_PROMPT = """
+You are a ballot scanning assistant. Read a handwritten ballot image and extract votes.
+
+For each voting category provided, find the corresponding handwritten entry in the image
+and match it to the closest valid option from the provided list.
+
+MATCHING RULES:
+1. Strip common title prefixes before matching: {honorific_list}
+2. Abbreviations, nicknames, and partial names are valid matches
+3. Aliases listed per option are equally valid as the full name
+4. Clear single match → confidence 0.70–1.00
+5. Ambiguous between options → best match, confidence 0.50–0.69
+6. Blank or empty cell → matched_value_id: null, confidence: 0.0
+7. Illegible scribbling, crossing-out → rosak: true
+8. Multiple distinct values written in one cell → multi_name: true
+9. Be CONSERVATIVE: a wrong 0.90 match is worse than a correct 0.55 review flag
+
+Return JSON ONLY (no prose, no markdown):
+{
+  "cells": [
+    {
+      "category_id": "<uuid from input>",
+      "raw_text": "<verbatim handwritten text>",
+      "matched_value_id": "<uuid or null>",
+      "matched_value_name": "<full_name of match or null>",
+      "confidence": 0.85,
+      "rosak": false,
+      "multi_name": false
+    }
+  ]
+}
+"""
+
+HONORIFIC_LIST_DEFAULT = (
+    "cikgu, cgu, c., ustaz, ust, pn, puan, en, encik, "
+    "miss, sir, mr, mrs, ms, dr, prof, tuan, dato, datin"
+)
+
+USER_TEMPLATE = """
+Ballot image is attached. Extract votes for these {n} categories:
+
+CATEGORIES:
+{categories_json}
+
+VALID OPTIONS (match handwriting to these only):
+{ballot_values_json}
+
+Each option: {{id, full_name, aliases[]}}. Match against full_name OR any alias.
+Return JSON only.
+"""
+```
+
+---
+
+### CYCLE 2.1 — Honorific normalizer
+
+RED (`haiku` - `python-expert`):
+```python
+@pytest.mark.parametrize("inp,expected", [
+    ("Cikgu Yahya", "yahya"), ("Pn Shu", "shu"), ("C. Asna", "asna"),
+    ("Sir Dee", "dee"), ("Dr Ahmad", "ahmad"), ("Just A Name", "just a name"),
+    ("", ""),
+])
+def test_strip_honorifics(inp, expected):
+    assert strip_honorifics(inp) == expected
+```
+
+GREEN (`haiku` - `python-expert`): compiled regex; lowercase + strip
+
+REVIEW (`haiku` - `code-reviewer`): Check `c.` with period; empty string; module-level compile
+
+REFACTOR (`haiku` - `python-expert`): `HONORIFIC_PATTERN` as module constant; expose `HONORIFIC_LIST_DEFAULT` for injection into prompt
+
+---
+
+### CYCLE 2.2 — Gemini client contract
+
+RED (`sonnet` - `python-expert`):
+```python
+def test_extract_returns_cell_results(mock_genai):
+    client = GeminiOCRClient(api_key="k", model="m")
+    result = client.extract(
+        image_url="http://x.com/ballot.jpg",
+        categories=[{"id": "c1", "title": "Best Category", "required_group": None}],
+        ballot_values=[{"id": "v1", "full_name": "Alice Smith", "aliases": ["alice"]}],
+    )
+    assert isinstance(result, list)
+    cell = result[0]
+    assert cell.category_id == "c1"
+    assert cell.matched_value_id in ("v1", None)
+    assert 0.0 <= cell.confidence <= 1.0
+    assert isinstance(cell.rosak, bool)
+    assert isinstance(cell.multi_name, bool)
+    assert isinstance(cell.raw_text, str)
+
+def test_quota_exceeded_raises_ocrquotaerror(mock_genai_quota):
+    with pytest.raises(OcrQuotaError):
+        client.extract(...)
+
+def test_parse_failure_raises_ocrparseerror(mock_genai_bad_json):
+    with pytest.raises(OcrParseError):
+        client.extract(...)
+```
+
+GREEN (`sonnet` - `python-expert`): `GeminiOCRClient`; `response_mime_type="application/json"`; `CellResult` Pydantic model
+
+REVIEW (`haiku` - `code-reviewer`): Check `OcrError` hierarchy; verify Pydantic `confidence` range validator; check `mock_genai_bad_json` fixture covers malformed JSON
+
+REFACTOR (`sonnet` - `python-expert`): `OcrError → OcrQuotaError | OcrNetworkError | OcrParseError`; `@retry(stop=stop_after_attempt(2))` on `OcrNetworkError`
+
+---
+
+### CYCLE 2.3 — POST /ocr endpoint
+
+RED (`haiku` - `python-expert`):
+```python
+def test_post_ocr_valid_returns_200_with_cells(client, mock_gemini_ok):
+    r = client.post("/ocr", json={
+        "image_url": "http://x.com/b.jpg", "election_id": "uuid",
+        "categories": [{"id": "c1", "title": "Cat A", "required_group": None}],
+        "ballot_values": [{"id": "v1", "full_name": "Alice", "aliases": []}],
+    })
+    assert r.status_code == 200
+    assert "cells" in r.json()
+
+def test_post_ocr_missing_required_field_returns_422(client):
+    assert client.post("/ocr", json={"image_url": "http://x.com/b.jpg"}).status_code == 422
+```
+
+GREEN (`sonnet` - `python-expert`): FastAPI route; Pydantic `OcrRequest` / `OcrResponse`
+
+REVIEW (`haiku` - `code-reviewer`): Verify `ballot_values` field name (not `candidates`); check `election_id` passed through; check `422` detail shape
+
+REFACTOR (`sonnet` - `python-expert`): `X-Request-ID` header passthrough; log duration + confidence stats per call
+
+---
+
+### CYCLE 2.4 — Error responses
+
+RED (`haiku` - `python-expert`):
+```python
+def test_quota_exceeded_returns_503_with_retry_after(client, mock_gemini_quota):
+    r = client.post("/ocr", json={...})
+    assert r.status_code == 503
+    assert r.headers.get("Retry-After") == "60"
+    assert r.json()["error"] == "quota_exceeded"
+
+def test_network_error_returns_502(client, mock_gemini_network):
+    assert client.post("/ocr", json={...}).status_code == 502
+```
+
+GREEN (`haiku` - `python-expert`): Exception handlers; structured `ErrorResponse`
+
+REVIEW (`haiku` - `code-reviewer`): Check `Retry-After` configurable; verify error body schema consistent across 503/502
+
+REFACTOR (`haiku` - `python-expert`): Centralize `ErrorResponse(error: str, retry_after: int | None)` Pydantic model
+
+---
+
+### CYCLE 2.5 — MLOps metrics instrumentation
+
+**Primary:** `mlops-engineer`
+
+RED (`haiku` - `mlops-engineer`):
+```python
+def test_ocr_emits_metrics_after_call(client, mock_gemini_ok, metrics_collector):
+    client.post("/ocr", json={...})
+    assert metrics_collector.get("ocr_calls_total") == 1
+    assert metrics_collector.get("ocr_confidence_avg") > 0
+    assert metrics_collector.get("ocr_rosak_count") >= 0
+```
+
+GREEN (`sonnet` - `mlops-engineer`): Prometheus `Counter` + `Histogram` via `prometheus-fastapi-instrumentator`; emit per-call metrics
+
+REVIEW (`haiku` - `code-reviewer`): Check metrics labels include `election_id`; verify histogram buckets match confidence range 0–1
+
+REFACTOR (`sonnet` - `mlops-engineer`): Add `GET /metrics` endpoint; add `ocr_review_rate_gauge` computed from recent calls
+
+---
+
+## Phase 3 — .NET API (≤ 5 h)
+
+**Gate:** xUnit green; full ballot processing pipeline works with mock OCR.
+
+### CYCLE 3.1 — Exact + alias match
+
+RED (`sonnet` - `dotnet-expert`):
+```csharp
+[Fact] void Match_ByFullName_Exact() =>
+    Assert.Equal(1.0m, svc.Match("Alice Smith", roster).Confidence);
+[Fact] void Match_ByAlias_Exact() =>
+    Assert.Equal(1.0m, svc.Match("alice", rosterWithAlias).Confidence);
+[Fact] void Match_CaseInsensitive() =>
+    Assert.Equal(1.0m, svc.Match("ALICE SMITH", roster).Confidence);
+[Fact] void Match_EmptyRoster_NoMatch() =>
+    Assert.Equal(MatchType.NoMatch, svc.Match("anyone", []).Type);
+```
+
+GREEN (`sonnet` - `dotnet-expert`): normalize both, alias lookup dict
+
+REVIEW (`haiku` - `code-reviewer`): Alias lookup O(1); normalize idempotent; null safety
+
+REFACTOR (`sonnet` - `dotnet-expert`): `Normalizer.Prepare(string)` static; precompute alias dict on election load
+
+---
+
+### CYCLE 3.2 — Honorific + diacritic normalize
+
+RED (`haiku` - `dotnet-expert`):
+```csharp
+[Theory, InlineData("Cikgu Yahya","yahya"), InlineData("Pn Shu","shu"),
+ InlineData("C. Asna","asna"), InlineData("naïve","naive"), InlineData("","")]
+void Prepare_NormalizesCorrectly(string input, string expected) =>
+    Assert.Equal(expected, Normalizer.Prepare(input));
+```
+
+GREEN (`haiku` - `dotnet-expert`): `[GeneratedRegex]` honorific strip; NFD diacritic removal
+
+REVIEW (`haiku` - `code-reviewer`): Check `c.` period; empty string; compile-once
+
+REFACTOR (`haiku` - `dotnet-expert`): Extract honorific list to `MatchingOptions.HonorificsPattern`
+
+---
+
+### CYCLE 3.3 — Fuzzy match
+
+RED (`sonnet` - `dotnet-expert`):
+```csharp
+[Fact] void FuzzyMatch_CloseSpelling() {
+    var r = svc.Match("Sesaidi", rosterWithSaiyidi);
+    Assert.Equal(MatchType.Fuzzy, r.Type);
+    Assert.True(r.Confidence >= 0.75m);
+}
+[Fact] void FuzzyMatch_TotallyDifferent_NoMatch() =>
+    Assert.Equal(MatchType.NoMatch, svc.Match("Xyz123Qwerty", roster).Type);
+```
+
+GREEN (`sonnet` - `dotnet-expert`): FuzzySharp `TokenSetRatio ≥ 85` OR `Levenshtein ≤ 2`
+
+REVIEW (`haiku` - `code-reviewer`): Short-name Levenshtein edge case; threshold configurable
+
+REFACTOR (`sonnet` - `dotnet-expert`): `IOptions<MatchingOptions>` with `FuzzyThreshold`, `LevenshteinMax`
+
+---
+
+### CYCLE 3.4 — Phonetic match
+
+RED (`haiku` - `dotnet-expert`):
+```csharp
+[Theory, InlineData("Fauzy","Fauzi"), InlineData("Aishah","Aisyah"), InlineData("Saadiah","Sadiah")]
+void Phonetic_MalayVariants(string written, string name) =>
+    Assert.Equal(MatchType.Phonetic, svc.Match(written, RosterOf(name)).Type);
+```
+
+GREEN (`sonnet` - `dotnet-expert`): Double Metaphone; compare first code; confidence = 0.75
+
+REVIEW (`haiku` - `code-reviewer`): Phonetic doesn't override better fuzzy score; lib handles Malay phonemes
+
+REFACTOR (`sonnet` - `dotnet-expert`): Take max(fuzzy, phonetic) confidence; `MatchType.PhoneticFuzzy` when both fire
+
+---
+
+### CYCLE 3.5 — Multi-match ambiguity
+
+RED (`sonnet` - `dotnet-expert`):
+```csharp
+[Fact] void Match_TwoCloseOptions_Ambiguous() {
+    // "Shuhada" against two candidates both scoring ~0.80
+    var r = svc.Match("Shuhada", ambiguousRoster);
+    Assert.Equal(MatchType.Ambiguous, r.Type);
+    Assert.Equal(2, r.TopCandidates.Count);
+    Assert.True(r.TopCandidates[0].Confidence - r.TopCandidates[1].Confidence < 0.05m);
+}
+[Fact] void Match_ClearWinner_NotAmbiguous() =>
+    Assert.NotEqual(MatchType.Ambiguous, svc.Match("Alice Smith", ambiguousRoster).Type);
+```
+
+GREEN (`sonnet` - `dotnet-expert`): Score all; if top-2 within 5% → Ambiguous with top-3
+
+REVIEW (`haiku` - `code-reviewer`): `< 0.05` not `< 5`; top-3 cap; ties at position 3 handled
+
+REFACTOR (`sonnet` - `dotnet-expert`): `MatchResult` record with `IReadOnlyList<(Guid CandidateId, decimal Confidence)> TopCandidates`
+
+---
+
+### CYCLE 3.6 — Group eligibility pre-filter
+
+RED (`sonnet` - `dotnet-expert`):
+```csharp
+[Fact] void FilterCandidates_ByRequiredGroup_Strict() {
+    // 5 candidates: 3 with groups={"Sedan"}, 2 with groups={"SUV"}
+    // category.required_group = "Sedan", policy = Strict
+    var eligible = svc.GetEligibleCandidates(category, allCandidates, GroupPolicy.Strict);
+    Assert.Equal(3, eligible.Count);
+    Assert.All(eligible, c => Assert.Contains("Sedan", c.Groups));
+}
+[Fact] void FilterCandidates_NullRequiredGroup_ReturnsAll() {
+    // category.required_group = null → all candidates returned
+    Assert.Equal(5, svc.GetEligibleCandidates(nullGroupCategory, allCandidates, GroupPolicy.Strict).Count);
+}
+[Fact] void FilterCandidates_EmptyGroups_Candidate_AlwaysEligible() {
+    // candidate.Groups = {} → eligible regardless of required_group
+    var candidate = new Candidate { Groups = [] };
+    Assert.Contains(candidate, svc.GetEligibleCandidates(sedanCategory, [candidate], GroupPolicy.Strict));
+}
+[Fact] void FilterCandidates_Permissive_ReturnsAll() {
+    // permissive = all candidates sent regardless of group
+    Assert.Equal(5, svc.GetEligibleCandidates(sedanCategory, allCandidates, GroupPolicy.Permissive).Count);
+}
+```
+
+GREEN (`sonnet` - `dotnet-expert`): `GroupFilterService.GetEligibleCandidates(category, candidates, policy)`: strict → filter by `required_group ∈ candidate.Groups || candidate.Groups.IsEmpty()`; permissive → return all
+
+REVIEW (`haiku` - `code-reviewer`): Empty groups always-eligible rule applied correctly; permissive returns ALL; null required_group returns ALL in both modes
+
+REFACTOR (`sonnet` - `dotnet-expert`): Pure static method; extend `OcrRequest` to include pre-filtered candidates per category
+
+---
+
+### CYCLE 3.7 — Confidence routing
+
+RED (`sonnet` - `dotnet-expert`):
+```csharp
+[Theory]
+[InlineData(0.90, "Exact",    false, false, "Accepted")]
+[InlineData(0.70, "Fuzzy",    false, false, "NeedsReview")]
+[InlineData(0.50, "Fuzzy",    false, false, "NeedsReview")]
+[InlineData(0.0,  "NoMatch",  false, false, "Rosak:NoMatch")]
+[InlineData(0.0,  "NoMatch",  true,  false, "Rosak:Illegible")]
+[InlineData(0.0,  "NoMatch",  false, true,  "Rosak:MultiName")]
+[InlineData(0.80, "Ambiguous",false, false, "NeedsReview")]
+// group violation handled by GroupFilterService upstream; NoMatch is the result
+void Route_ExpectedStatus(decimal conf, string matchType, bool rosak, bool multiName, string expected)
+```
+
+GREEN (`sonnet` - `dotnet-expert`): `RoutingService.Route(MatchResult, bool rosak, bool multiName) → (BallotCellStatus, RosaKReason?)`
+
+REVIEW (`haiku` - `code-reviewer`): `rosak/multiName` take priority over confidence; all cases covered; `RosaKReason` values match schema check constraint
+
+REFACTOR (`sonnet` - `dotnet-expert`): Static routing table `IReadOnlyDictionary`; extract routing logic docs
+
+---
+
+### CYCLE 3.8 — Group violation routing (permissive mode)
+
+RED (`sonnet` - `dotnet-expert`):
+```csharp
+// Permissive mode: OCR matched SUV candidate in sedan category
+// GroupFilterService returned all candidates → match found → group violation detected post-match
+[Fact] void Route_GroupViolation_Permissive_NeedsReview() {
+    var matchResult = new MatchResult(Type: MatchType.Exact, CandidateId: suvCarId, Confidence: 0.95m);
+    var groupCheck = GroupCheck.Violation(requiredGroup: "Sedan", candidateGroups: ["SUV"]);
+    var result = router.Route(matchResult, groupCheck, GroupPolicy.Permissive, rosak: false, multiName: false);
+    Assert.Equal(BallotCellStatus.NeedsReview, result.Status);
+}
+[Fact] void Route_GroupViolation_Strict_Rosak() {
+    // strict: candidates pre-filtered → this code path only fires on empty-groups candidate
+    var result = router.Route(matchResult, groupCheck, GroupPolicy.Strict, ...);
+    Assert.Equal(BallotCellStatus.Rosak, result.Status);
+    Assert.Equal(RosaKReason.GroupViolation, result.Reason);
+}
+```
+
+GREEN (`sonnet` - `dotnet-expert`): Extend `RoutingService` to accept `GroupCheck` parameter
+
+REVIEW (`haiku` - `code-reviewer`): Verify strict pre-filter makes this path rare (only empty-groups candidates); check permissive NeedsReview shows violation badge in UI
+
+REFACTOR (`sonnet` - `dotnet-expert`): Merge Cycle 3.7 + 3.8 routing into single `Route(...)` overload with all params
+
+---
+
+### CYCLE 3.9 — Job queue + ballot processor
+
+RED (`haiku` - `dotnet-expert`):
+```csharp
+[Fact] async Task Process_WritesExpectedCells() {
+    // mock IOcrClient returns 3 cells
+    await processor.ProcessAsync(job);
+    Assert.Equal(3, context.BallotCells.Count());
+    Assert.Equal(BallotStatus.Done, context.Ballots.First().Status);
+}
+[Fact] async Task Process_OcrQuotaError_SetsBallotError() {
+    // mock throws OcrQuotaException
+    await processor.ProcessAsync(job);
+    Assert.Equal(BallotStatus.Error, context.Ballots.First().Status);
+    Assert.Contains("quota", context.Ballots.First().ErrorMessage);
+}
+```
+
+GREEN (`sonnet` - `dotnet-expert`): `Channel<BallotJob>` + `BackgroundService`; call `IOcrClient.PostAsync` with group-filtered candidates per category; apply matching + routing; `EF Core SaveChangesAsync`
+
+REVIEW (`haiku` - `code-reviewer`): Retry 3× on `HttpRequestException`; verify group filter called per category; check concurrent job safety
+
+REFACTOR (`sonnet` - `dotnet-expert`): Polly retry policy; batch cell insert; `BallotProcessingMetrics` injected for mlops
+
+---
+
+### CYCLE 3.10 — REST endpoints
+
+RED (`haiku` - `dotnet-expert`):
+```csharp
+[Fact] async Task UploadBallot_Returns202_WithBallotId() { }
+[Fact] async Task GetCells_Returns200_WithCellsArray() { }
+[Fact] async Task PatchCell_Accept_Returns204() { }
+[Fact] async Task GetTally_OnlyCountsAcceptedCells() { }
+[Fact] async Task GetTally_Returns200_WithCategoryGroups() { }
+```
+
+GREEN (`sonnet` - `dotnet-expert`): Minimal API; Supabase Storage upload; tally raw SQL
+
+REVIEW (`haiku` - `code-reviewer`): 404 on unknown IDs; tally only counts `Accepted`; auth header forwarded to Supabase Storage
+
+REFACTOR (`sonnet` - `dotnet-expert`): OpenAPI annotations; extract `BallotService`, `TallyService`
+
+**Endpoints:**
+```
+POST   /api/elections                       → 201 {electionId}
+GET    /api/elections/{id}                  → election + stats
+POST   /api/elections/{id}/candidates       → 201 {candidateId}
+DELETE /api/candidates/{id}                 → 204
+POST   /api/elections/{id}/ballots          → 202 {ballotId}
+GET    /api/ballots/{id}                    → {status, cells[]}
+GET    /api/elections/{id}/review           → paginated NeedsReview + top-3 candidates
+PATCH  /api/cells/{id}                     → {action, candidate_id?} → 204
+GET    /api/elections/{id}/tally            → [{category, candidates:[{name,votes}]}]
+GET    /api/elections/{id}/export           → CSV
+```
+
+---
+
+## Phase 4 — Next.js frontend (≤ 4 h)
+
+**Gate:** Playwright E2E: upload ballot → review queue → approve cell → tally +1.
+
+### CYCLE 4.1 — Auth
+
+RED (`haiku` - `react-expert`):
+```typescript
+test('unauthenticated → redirected to /login')
+test('magic link login → lands on /elections')
+```
+
+GREEN (`sonnet` - `react-expert`): Supabase JS `signInWithOtp`; `middleware.ts`; `useSession` hook
+
+REVIEW (`haiku` - `code-reviewer`): Redirect loop guard; session refresh; middleware matcher pattern
+
+REFACTOR (`sonnet` - `react-expert`): Loading skeleton; error toast on login failure
+
+---
+
+### CYCLE 4.2 — Election setup + group policy
+
+RED (`haiku` - `react-expert`):
+```typescript
+test('ElectionForm renders name + group-policy toggle (strict/permissive)')
+test('submit calls POST /api/elections')
+test('invalid form shows zod errors')
+```
+
+GREEN (`sonnet` - `react-expert`): react-hook-form + zod; `useMutation`
+
+REVIEW (`haiku` - `code-reviewer`): Group policy tooltip explains strict vs permissive; zod error messages UX-friendly
+
+REFACTOR (`sonnet` - `react-expert`): Extract `ElectionFormSchema`; loading state
+
+---
+
+### CYCLE 4.3 — Candidate management (with groups)
+
+RED (`haiku` - `react-expert`):
+```typescript
+test('CandidateTable shows full_name + group tags + aliases')
+test('AddGroupTag input appends tag to groups[]')
+test('DeleteCandidate removes optimistically')
+```
+
+GREEN (`sonnet` - `react-expert`): TanStack Query; group tags shown as colored chips; optimistic updates
+
+REVIEW (`haiku` - `code-reviewer`): Group tag input prevents duplicates; alias/groups distinction clear in UI
+
+REFACTOR (`sonnet` - `uiux-expert`): `TagInput` component for both groups and aliases; empty state
+
+---
+
+### CYCLE 4.4 — Ballot upload
+
+RED (`haiku` - `react-expert`):
+```typescript
+test('dropzone accepts JPEG/PNG/WEBP; rejects PDF')
+test('each file shows progress bar')
+test('all Done → "Go to Review" button')
+```
+
+GREEN (`sonnet` - `react-expert`): `useBallotUpload`; poll status; shadcn/ui `Progress`
+
+REVIEW (`haiku` - `code-reviewer`): 20MB limit; polling stops on Done/Error; per-file error state
+
+REFACTOR (`sonnet` - `react-expert`): Retry once; extract `useBallotUpload` hook
+
+---
+
+### CYCLE 4.5 — Review queue (critical)
+
+RED (`sonnet` - `uiux-expert` + `react-expert`):
+```typescript
+test('renders ballot image left + cell info right')
+test('keys 1/2/3 select candidate + PATCH + advance')
+test('key R marks rosak + advance')
+test('progress counter decrements')
+test('empty queue → Done state')
+test('group_violation cell shows amber GroupBadge')
+```
+
+GREEN (`sonnet` - `react-expert`): `useReviewQueue`; `PATCH /api/cells/{id}`; `useKeyboardShortcuts`
+
+REVIEW (`haiku` - `code-reviewer`): Keyboard cleanup on unmount; optimistic queue advance; image load error
+
+REFACTOR (`sonnet` - `uiux-expert`): `RosakBadge` handles all 5 `rosak_reason` values; tooltip per badge
+
+```
+LAYOUT:
+┌─────────────────────┬──────────────────────────────┐
+│  Ballot image       │  Category: [title]           │
+│  (active cell       │  Written: "raw OCR text"     │
+│   red outline)      │  ─────────────────────────── │
+│                     │  [1] Candidate A    0.82     │
+│                     │  [2] Candidate B    0.78     │
+│                     │  [3] Candidate C    0.71     │
+│                     │  [R] Mark as Rosak           │
+│                     │  ─────────────────────────── │
+│                     │  12 / 47 remaining           │
+└─────────────────────┴──────────────────────────────┘
+```
+
+---
+
+### CYCLE 4.6 — Tally dashboard
+
+RED (`haiku` - `react-expert`):
+```typescript
+test('BarChart per category with candidate names')
+test('CSV export button triggers download')
+test('total votes badge correct')
+```
+
+GREEN (`sonnet` - `react-expert`): Recharts `BarChart`; `useQuery` tally; CSV via anchor
+
+REVIEW (`haiku` - `code-reviewer`): Empty tally state; CSV MIME type; chart accessibility
+
+REFACTOR (`sonnet` - `uiux-expert`): Group-coloured bars; loading skeleton
+
+---
+
+## Phase 5 — Docker + deploy (≤ 2 h)
+
+**Agent:** `devops-engineer` | **Model:** Haiku | No TDD
+
+1. Multi-stage Dockerfiles: api (`mcr.microsoft.com/dotnet/aspnet:10.0`), ocr (`python:3.13-slim`)
+2. `infra/docker-compose.yml` prod; Caddy :443
+3. `infra/Caddyfile`
+4. Hetzner CPX21 SG; `docker compose up -d`
+5. DNS + Caddy auto-TLS
+
+---
+
+## Phase 6 — Smart onboarding import (≤ 3 h) [END OF MVP]
+
+**Goal:** Upload ballot template (Word/Excel/PDF/image) → categories + roster auto-populated → confirm + save.
+
+**Gate:** `ballots/b-00001.jpeg` → ≥ 5 categories extracted; `teachers/1.jpeg` → roster pre-filled.
+
+### CYCLE 6.1 — Excel/CSV roster import
+
+RED (`haiku` - `python-expert`):
+```python
+def test_xlsx_extract_candidates():
+    result = extract_roster_from_file("sample.xlsx")
+    assert all("full_name" in c for c in result)
+    assert all(isinstance(c.get("groups", []), list) for c in result)
+```
+
+GREEN (`sonnet` - `python-expert`): `openpyxl`; `groups` inferred from column headers (no hardcoded values)
+
+REVIEW (`haiku` - `code-reviewer`): BOM; CSV fallback; duplicates
+
+REFACTOR (`sonnet` - `python-expert`): `POST /import/roster`; preview before commit
+
+---
+
+### CYCLE 6.2 — Word/PDF template import
+
+RED (`haiku` - `python-expert`):
+```python
+def test_docx_extract_categories():
+    cats = extract_categories_from_file("sample.docx")
+    assert all("title" in c for c in cats)
+    assert all("required_group" in c for c in cats)  # can be null
+```
+
+GREEN (`sonnet` - `python-expert`): `python-docx`; regex for group hints in parentheses; pdfplumber fallback
+
+REVIEW (`haiku` - `code-reviewer`): `required_group` null default; PDF fallback; heading vs table detection
+
+REFACTOR (`sonnet` - `python-expert`): `POST /import/template`; unified MIME type detection
+
+---
+
+### CYCLE 6.3 — Image of blank ballot → VLM extraction
+
+**Domain:** `llm-architect` (prompt) + `python-expert` (code) + `ai-engineer` (quality gate)
+
+RED (`sonnet` - `python-expert`):
+```python
+def test_image_extract_categories(real_gemini):
+    cats = extract_categories_from_image("ballots/b-00001.jpeg")
+    assert len(cats) >= 5
+    assert all("title" in c for c in cats)
+    assert all("required_group" in c for c in cats)
+```
+
+GREEN (`sonnet` - `python-expert` + `llm-architect`): Gemini prompt: "List all voting categories in this ballot image. For each: title, required_group (any classification label visible, e.g. Lelaki/Perempuan/Sedan/SUV/null if none). Return JSON: [{title, required_group}]"
+
+REVIEW (`haiku` - `code-reviewer`): Quality gate < 3 categories; `required_group` null default; confidence threshold
+
+REFACTOR (`sonnet` - `python-expert`): `partial: true` response when low confidence; `ai-engineer` adds accuracy tracking metric
+
+---
+
+### CYCLE 6.4 — Confirmation UI
+
+RED (`haiku` - `react-expert`):
+```typescript
+test('extracted categories shown as editable table')
+test('group_required is editable free-text or null')
+test('Save calls POST /api/elections/{id}/categories/bulk')
+test('unsaved changes warn on navigate')
+```
+
+GREEN (`sonnet` - `react-expert`): TanStack Table inline; `beforeunload` guard
+
+REVIEW (`haiku` - `code-reviewer`): Bulk POST partial success; group field nullable; import step UX clear
+
+REFACTOR (`sonnet` - `uiux-expert`): Import stepper; diff view for re-imports
+
+---
+
+## Monitoring (post-deploy, ongoing)
+
+**Agent:** `mlops-engineer` | Runs after Phase 5
+
+Key metrics to track per election:
+- OCR confidence distribution (histogram)
+- Review rate (% cells that hit NeedsReview)
+- Rosak rate by reason
+- Correction rate (overrides)
+- OCR latency p50/p99
+
+Feedback loop:
+- Corrections in audit_log → export alias suggestions
+- `GET /api/elections/{id}/alias-suggestions` → `[{candidateId, suggested_alias}]`
+
+**Alert:** review_rate > 15% → Slack/email notification (`mlops-engineer` designs webhook integration)
+
+---
+
+## Open questions
+
+| # | Status | Question | Default |
+|---|---|---|---|
+| 1 | RESOLVED | Gemini API key? | Yes — `.env` |
+| 2 | RESOLVED | Supabase credentials? | Yes — `.env` |
+| 3 | RESOLVED | Import existing ballots? | Test fixtures only |
+| 4 | OPEN | Multi-name cell → rosak OR split? | `Rosak(MultiName)` — reviewer resolves manually |
+| 5 | OPEN | Deployment domain? | `localhost` for dev |
+
+---
+
+## Top 3 risks
+
+| Risk | Mitigation |
+|---|---|
+| Gemini quota hit during demo | Auto-503 from OCR service; `mlops-engineer` implements `/ocr/fallback` with cached last-response post-MVP |
+| High review rate (>15%) first run | Lower auto-accept threshold to 0.75; `mlops-engineer` sets up alias suggestion pipeline from corrections |
+| EF Core 10 migration conflict on Supabase Postgres | Test on clean DB; idempotent migrations with `IF NOT EXISTS` |
+
+---
+
+## Test fixtures
+
+- `ballots/b-00001.jpeg` — high quality, all categories → baseline accuracy test
+- `ballots/b-00023.jpeg` — ambiguous names (two similar candidates) → ambiguity routing test
+- `ballots/b-00032.jpeg` — multi-name cell → `Rosak(MultiName)` test

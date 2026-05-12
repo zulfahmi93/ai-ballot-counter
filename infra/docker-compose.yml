@@ -1,0 +1,47 @@
+services:
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    container_name: undi-web
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      - NODE_ENV=development
+    depends_on:
+      - api
+
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    container_name: undi-api
+    ports:
+      - "5050:5000"
+    volumes:
+      - ../apps/api:/app
+      - /app/bin
+      - /app/obj
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://0.0.0.0:5000
+    env_file:
+      - ../.env
+    depends_on:
+      - ocr
+
+  ocr:
+    build:
+      context: ../services/ocr
+      dockerfile: Dockerfile
+    container_name: undi-ocr
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../services/ocr:/app
+    env_file:
+      - ../.env
