@@ -388,4 +388,141 @@ public sealed class MatcherTests
         result.Confidence.Should().Be(0.0m);
         result.CandidateId.Should().BeNull();
     }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.5 — Multi-match ambiguity
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Plan-001 line 654-660 verbatim, adapted with a pair whose scores actually
+    /// fall within the &lt; 0.05 ambiguous-gate window.
+    ///
+    /// Pre-RED probe (recorded in apps/docs/cycles/3.5.md):
+    ///   input "shuhada"
+    ///     • "shahuda" → TokenSetRatio=71, Levenshtein=2, DM='XHT' (matches input
+    ///                   primary 'XHT') → fuzzy ratio floored to 0.75, phonetic
+    ///                   floor 0.75 → score = max(0.75, 0.75) = 0.75
+    ///     • "sahuda"  → TokenSetRatio=77, Levenshtein=3, DM='SHT' (no phonetic
+    ///                   match) → score = 0.77 (fuzzy ratio path, above floor)
+    ///   gap = 0.02 &lt; 0.05; both ≥ FuzzyThreshold (0.70) → Ambiguous.
+    ///
+    /// Plan-001 line 656 sketches "Shuhadah" + "Shahuda" — that pair scores 0.93
+    /// vs 0.75 (gap 0.18) at the matcher's default options and is NOT ambiguous,
+    /// so the orchestrator's pre-RED probe step ("swap test candidates to a closer
+    /// pair") was applied. The input "Shuhada" is preserved from the plan sketch.
+    /// </summary>
+    [Fact]
+    public void Match_TwoCloseOptions_Ambiguous()
+    {
+        var shahuda = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Shahuda",
+            Aliases = [],
+            Groups = [],
+        };
+        var sahuda = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Sahuda",
+            Aliases = [],
+            Groups = [],
+        };
+        var roster = new[] { shahuda, sahuda };
+
+        var result = new Matcher().Match("Shuhada", roster);
+
+        result.Type.Should().Be(MatchType.Ambiguous);
+        result.TopCandidates.Should().HaveCount(2);
+        // Both candidates appear; ordering is by score descending so Sahuda (0.77)
+        // is first, Shahuda (0.75) second. The plan-001 assertion only requires
+        // the gap to be < 0.05, not a specific ordering.
+        (result.TopCandidates[0].Confidence - result.TopCandidates[1].Confidence)
+            .Should().BeLessThan(0.05m);
+        result.TopCandidates[0].Confidence.Should().BeGreaterThanOrEqualTo(result.TopCandidates[1].Confidence);
+        // Confidence on the result echoes the top-1 score (per the locked
+        // post-3.1 contract: same field used for single-candidate results).
+        result.Confidence.Should().Be(result.TopCandidates[0].Confidence);
+    }
+
+    /// <summary>
+    /// Plan-001 line 661-662 verbatim. When input matches one candidate exactly,
+    /// Ambiguous must never override Exact — even if another roster candidate
+    /// would otherwise have been a close-but-different score.
+    /// </summary>
+    [Fact]
+    public void Match_ClearWinner_NotAmbiguous()
+    {
+        var alice = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Alice Smith",
+            Aliases = [],
+            Groups = [],
+        };
+        var shuhadah = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Shuhadah",
+            Aliases = [],
+            Groups = [],
+        };
+        var roster = new[] { alice, shuhadah };
+
+        var result = new Matcher().Match("Alice Smith", roster);
+
+        result.Type.Should().NotBe(MatchType.Ambiguous);
+        // Input is identical to roster[0].FullName → must publish Exact at 1.0.
+        result.Type.Should().Be(MatchType.Exact);
+        result.Confidence.Should().Be(1.0m);
+        result.CandidateId.Should().Be(alice.Id);
+        // Architect §1: TopCandidates stays empty on non-Ambiguous results.
+        result.TopCandidates.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Plan-001 line 667 reviewer checklist: "top-3 cap; ties at position 3 handled".
+    /// Pre-RED probe (recorded in apps/docs/cycles/3.5.md):
+    ///   input "nora" → 4-candidate roster:
+    ///     • "Norah" → 0.89 (fuzzy ratio 89, phonetic SR=SR)
+    ///     • "Noria" → 0.89 (fuzzy ratio 89, phonetic NR≠SR mismatch but fuzzy wins)
+    ///     • "Nur"   → 0.75 (phonetic floor — NR=NR ... actually SR for input)
+    ///     • "Nure"  → 0.75 (phonetic floor — same as Nur)
+    ///   Top-1 vs top-2 gap = 0.00 → Ambiguous active.
+    ///   Top-3 cap → only 3 candidates in TopCandidates; position 3 is Nur OR Nure,
+    ///   not both. Tiebreak must be deterministic (no flakiness across runs).
+    /// </summary>
+    [Fact]
+    public void Match_FourCandidatesWithTieAtPositionThree_CapsAtThreeDeterministically()
+    {
+        // Note: we use FIXED Ids in source-iteration order so that any deterministic
+        // tiebreak (whether by CandidateId-ascending or by source-iteration order)
+        // is itself stable across the two Match runs we perform.
+        var norah  = new Candidate { Id = new Guid("11111111-1111-1111-1111-111111111111"), ElectionId = Guid.NewGuid(), FullName = "Norah", Aliases = [], Groups = [] };
+        var noria  = new Candidate { Id = new Guid("22222222-2222-2222-2222-222222222222"), ElectionId = Guid.NewGuid(), FullName = "Noria", Aliases = [], Groups = [] };
+        var nur    = new Candidate { Id = new Guid("33333333-3333-3333-3333-333333333333"), ElectionId = Guid.NewGuid(), FullName = "Nur",   Aliases = [], Groups = [] };
+        var nure   = new Candidate { Id = new Guid("44444444-4444-4444-4444-444444444444"), ElectionId = Guid.NewGuid(), FullName = "Nure",  Aliases = [], Groups = [] };
+        var roster = new[] { norah, noria, nur, nure };
+
+        var matcher = new Matcher();
+        var first  = matcher.Match("Nora", roster);
+        var second = matcher.Match("Nora", roster);
+
+        first.Type.Should().Be(MatchType.Ambiguous);
+        first.TopCandidates.Should().HaveCount(3, "top-3 cap honoured even with 4-candidate roster");
+        // Determinism: two invocations against the same roster must agree on
+        // which of the tied position-3 candidates is selected.
+        first.TopCandidates.Select(t => t.CandidateId)
+             .Should().Equal(second.TopCandidates.Select(t => t.CandidateId));
+        // Position 3 is one of Nur/Nure (the tied pair), not both.
+        var positionThreeId = first.TopCandidates[2].CandidateId;
+        new[] { nur.Id, nure.Id }.Should().Contain(positionThreeId);
+        // Top-2 are the two 0.89 scorers (Norah, Noria — in either order).
+        var topTwoIds = first.TopCandidates.Take(2).Select(t => t.CandidateId).ToHashSet();
+        topTwoIds.Should().BeEquivalentTo(new[] { norah.Id, noria.Id });
+    }
 }

@@ -19,6 +19,10 @@ namespace UNDI.Api.Matching;
 /// the result is upgraded to <see cref="MatchType.PhoneticFuzzy"/> at
 /// <c>max(fuzzyConfidence, 0.75)</c>. Pure phonetic (fuzzy missed, phonetic hit
 /// any candidate) publishes <see cref="MatchType.Phonetic"/> at flat 0.75.
+/// Cycle 3.5: when the top-2 candidates score within
+/// <see cref="AmbiguousGap"/> of each other (and both clear the fuzzy gate),
+/// publish <see cref="MatchType.Ambiguous"/> with the top-3 candidates in
+/// <see cref="MatchResult.TopCandidates"/>. Exact never escalates to Ambiguous.
 /// </summary>
 internal sealed class Matcher : IMatcher
 {
@@ -32,6 +36,17 @@ internal sealed class Matcher : IMatcher
     // minimum-fuzzy floor by design: a pure phonetic hit and a pure
     // borderline fuzzy hit land at the same published confidence.
     private const decimal PhoneticConfidence = 0.75m;
+
+    // Cycle 3.5: strict less-than gap between top-1 and top-2 composite scores
+    // that triggers Ambiguous. Plan-001 line 667 explicitly warns this is
+    // 0.05m (decimal in [0,1]), NOT 5 (percentage). Two candidates landing
+    // within this window are too close to call.
+    private const decimal AmbiguousGap = 0.05m;
+
+    // Cycle 3.5: maximum length of MatchResult.TopCandidates on an Ambiguous
+    // result. Plan-001 line 665 mandates "top 3" cap. Smaller rosters publish
+    // however many candidates qualified (minimum 2 — Ambiguous needs two).
+    private const int TopCandidatesCap = 3;
 
     private readonly MatchingOptions _options;
 
@@ -60,7 +75,8 @@ internal sealed class Matcher : IMatcher
 
         var key = Normalizer.Prepare(written);
 
-        // Tier 1 — exact dictionary lookup.
+        // Tier 1 — exact dictionary lookup. Ambiguous never overrides Exact
+        // (plan-001 line 661 + Cycle 3.5 orchestrator prompt).
         if (index.TryGet(key, out var hit))
         {
             return new MatchResult(
@@ -71,131 +87,192 @@ internal sealed class Matcher : IMatcher
                 TopCandidates: Array.Empty<TopCandidate>());
         }
 
-        // Tier 2 — fuzzy fallback. Score every candidate's normalized full name +
-        // each normalized alias; keep the best (candidate, ratio, levenDist) tuple.
-        Candidate? bestCandidate = null;
-        var bestRatio = 0;
-        var bestLevenDist = int.MaxValue;
-
-        foreach (var candidate in index.Candidates)
-        {
-            var fullNameNorm = Normalizer.Prepare(candidate.FullName);
-            var fullNameRatio = Fuzz.TokenSetRatio(key, fullNameNorm);
-            var fullNameLeven = Levenshtein.EditDistance(key, fullNameNorm);
-
-            var candidateRatio = fullNameRatio;
-            var candidateLeven = fullNameLeven;
-
-            foreach (var alias in candidate.Aliases)
-            {
-                var aliasNorm = Normalizer.Prepare(alias);
-                var aliasRatio = Fuzz.TokenSetRatio(key, aliasNorm);
-                if (aliasRatio > candidateRatio)
-                {
-                    candidateRatio = aliasRatio;
-                }
-                var aliasLeven = Levenshtein.EditDistance(key, aliasNorm);
-                if (aliasLeven < candidateLeven)
-                {
-                    candidateLeven = aliasLeven;
-                }
-            }
-
-            // Beat the current best on ratio; ties broken by smaller Levenshtein.
-            if (candidateRatio > bestRatio ||
-                (candidateRatio == bestRatio && candidateLeven < bestLevenDist))
-            {
-                bestRatio = candidateRatio;
-                bestLevenDist = candidateLeven;
-                bestCandidate = candidate;
-            }
-        }
-
-        // Plan-001 line 621: TokenSetRatio OR Levenshtein qualifies. The token-set
-        // gate is FuzzyThreshold; the Levenshtein gate is LevenshteinMax (both
-        // configurable via MatchingOptions). Either path triggers a Fuzzy hit.
-        var ratioGateMet = bestCandidate is not null
-            && bestRatio >= (int)Math.Round(_options.FuzzyThreshold * 100m);
-        var levenGateMet = bestCandidate is not null
-            && bestLevenDist <= _options.LevenshteinMax;
-        var fuzzyHit = ratioGateMet || levenGateMet;
-
-        // Tier 3 — phonetic via Double Metaphone primary-code equality.
-        // Runs independently of the fuzzy outcome so we can detect the
-        // "fuzzy AND phonetic both fire for the same candidate" case and
-        // publish MatchType.PhoneticFuzzy (plan-001 line 644). Empty primary
-        // codes never hit (some inputs encode to "" — e.g. pure digits —
-        // which would otherwise collide with every other empty-code candidate).
+        // Tiers 2 + 3 — score every candidate in one pass. For each candidate
+        // we compute:
+        //   • fuzzy gate metrics (best TokenSetRatio + best Levenshtein across
+        //     full name and aliases)
+        //   • phonetic primary-code match (full name OR any alias)
+        //   • composite score = max(flooredFuzzyConfidence, phoneticHit ? 0.75 : 0)
+        //     — the score used for Cycle 3.5's ambiguous-gate gap comparison.
+        // The composite is 0 when neither the fuzzy nor the phonetic tier fires
+        // for the candidate.
         var dmEncoder = new DoubleMetaphone();
         var inputPrimary = SafePrimary(dmEncoder, key);
+        var ratioGateThreshold = (int)Math.Round(_options.FuzzyThreshold * 100m);
 
-        Candidate? phoneticHit = null;
-        if (!string.IsNullOrEmpty(inputPrimary))
+        var scored = new List<CandidateScore>(index.Candidates.Count);
+        var sourceOrder = 0;
+        foreach (var candidate in index.Candidates)
         {
-            foreach (var candidate in index.Candidates)
+            var (ratio, leven) = ScoreFuzzy(key, candidate);
+            var phoneticHit = !string.IsNullOrEmpty(inputPrimary)
+                && PhoneticMatches(dmEncoder, inputPrimary, candidate);
+
+            var fuzzyGateMet = ratio >= ratioGateThreshold || leven <= _options.LevenshteinMax;
+
+            decimal fuzzyComposite = 0m;
+            if (fuzzyGateMet)
             {
-                if (PhoneticMatches(dmEncoder, inputPrimary, candidate))
+                var rawConfidence = ratio / 100m;
+                fuzzyComposite = rawConfidence < PublishConfidenceFloor
+                    ? PublishConfidenceFloor
+                    : rawConfidence;
+            }
+            var phoneticComposite = phoneticHit ? PhoneticConfidence : 0m;
+
+            var composite = fuzzyComposite > phoneticComposite
+                ? fuzzyComposite
+                : phoneticComposite;
+
+            scored.Add(new CandidateScore(
+                Candidate: candidate,
+                SourceOrder: sourceOrder++,
+                FuzzyRatio: ratio,
+                LevenDist: leven,
+                FuzzyGateMet: fuzzyGateMet,
+                PhoneticHit: phoneticHit,
+                Composite: composite));
+        }
+
+        // Sort: composite desc, then source-iteration order asc. Source-order
+        // gives a deterministic tiebreak for ties (plan-001 line 667's "ties at
+        // position 3 handled" — and at any other position).
+        scored.Sort((a, b) =>
+        {
+            var byComposite = b.Composite.CompareTo(a.Composite);
+            return byComposite != 0 ? byComposite : a.SourceOrder.CompareTo(b.SourceOrder);
+        });
+
+        var top1 = scored.Count > 0 ? scored[0] : null;
+
+        // No candidate cleared a tier → NoMatch. Per orchestrator step 4:
+        // even with multiple sub-threshold candidates clustered, top-1 below
+        // the configured FuzzyThreshold returns NoMatch (no Ambiguous, no
+        // single-best). Composite is 0 when neither tier fires, OR 0.75 when
+        // phonetic-only fires; the latter falls below a raised FuzzyThreshold
+        // (e.g. 0.95) and must NOT publish a phonetic hit in that case.
+        if (top1 is null || top1.Composite < _options.FuzzyThreshold)
+        {
+            return new MatchResult(
+                Type: MatchType.NoMatch,
+                Confidence: 0.0m,
+                CandidateId: null,
+                MatchedName: null,
+                TopCandidates: Array.Empty<TopCandidate>());
+        }
+
+        // Cycle 3.5 — Ambiguous gate per orchestrator step 5. Requires:
+        //   • top-2 exists,
+        //   • top-2 composite ≥ FuzzyThreshold (top-1 ≥ FuzzyThreshold already
+        //     enforced by the NoMatch early return above),
+        //   • gap < AmbiguousGap (0.05m, STRICT less-than per plan-001 line 667).
+        // The composite is `max(flooredFuzzyConfidence, phoneticHit ? 0.75 : 0)`,
+        // so two pure-phonetic hits both at 0.75 (FuzzyThreshold=0.70 default)
+        // gap 0.00 also qualify as Ambiguous — the gate is about distinguishability,
+        // not which tier fired.
+        if (scored.Count >= 2)
+        {
+            var top2 = scored[1];
+            var gap = top1.Composite - top2.Composite;
+            if (gap < AmbiguousGap && top2.Composite >= _options.FuzzyThreshold)
+            {
+                var topCount = Math.Min(TopCandidatesCap, scored.Count);
+                var topList = new TopCandidate[topCount];
+                for (var i = 0; i < topCount; i++)
                 {
-                    phoneticHit = candidate;
-                    break;
+                    var s = scored[i];
+                    topList[i] = new TopCandidate(
+                        CandidateId: s.Candidate.Id,
+                        MatchedName: s.Candidate.FullName,
+                        Confidence: s.Composite);
                 }
+                return new MatchResult(
+                    Type: MatchType.Ambiguous,
+                    Confidence: top1.Composite,
+                    CandidateId: top1.Candidate.Id,
+                    MatchedName: top1.Candidate.FullName,
+                    TopCandidates: topList);
             }
         }
 
-        if (fuzzyHit)
+        // Single best — fall back to the 3.3/3.4 result classification.
+        // The composite-score path is consistent with the tier-specific
+        // confidence rules: PhoneticFuzzy at max(fuzzy, 0.75), Fuzzy at
+        // floored ratio, Phonetic at flat 0.75.
+        if (top1.FuzzyGateMet && top1.PhoneticHit)
         {
-            var rawConfidence = bestRatio / 100m;
-            // Floor borderline fuzzy hits at PublishConfidenceFloor so a
-            // raw ratio of 0.71 still publishes >= 0.75 (architect §5).
-            var fuzzyConfidence = rawConfidence < PublishConfidenceFloor
-                ? PublishConfidenceFloor
-                : rawConfidence;
+            return new MatchResult(
+                Type: MatchType.PhoneticFuzzy,
+                Confidence: top1.Composite,
+                CandidateId: top1.Candidate.Id,
+                MatchedName: top1.Candidate.FullName,
+                TopCandidates: Array.Empty<TopCandidate>());
+        }
 
-            // PhoneticFuzzy upgrade: only when phonetic ALSO matches the SAME
-            // candidate the fuzzy tier picked. A phonetic hit on a different
-            // candidate doesn't upgrade — the two tiers disagreed on identity,
-            // so we keep the higher-precision fuzzy outcome. Confidence is
-            // max(fuzzyConfidence, PhoneticConfidence) per the implementer rule
-            // documented in apps/docs/cycles/3.4.md.
-            if (phoneticHit is not null && phoneticHit.Id == bestCandidate!.Id)
-            {
-                var combinedConfidence = fuzzyConfidence > PhoneticConfidence
-                    ? fuzzyConfidence
-                    : PhoneticConfidence;
-
-                return new MatchResult(
-                    Type: MatchType.PhoneticFuzzy,
-                    Confidence: combinedConfidence,
-                    CandidateId: bestCandidate.Id,
-                    MatchedName: bestCandidate.FullName,
-                    TopCandidates: Array.Empty<TopCandidate>());
-            }
-
+        if (top1.FuzzyGateMet)
+        {
             return new MatchResult(
                 Type: MatchType.Fuzzy,
-                Confidence: fuzzyConfidence,
-                CandidateId: bestCandidate!.Id,
-                MatchedName: bestCandidate.FullName,
+                Confidence: top1.Composite,
+                CandidateId: top1.Candidate.Id,
+                MatchedName: top1.Candidate.FullName,
                 TopCandidates: Array.Empty<TopCandidate>());
         }
 
-        if (phoneticHit is not null)
-        {
-            return new MatchResult(
-                Type: MatchType.Phonetic,
-                Confidence: PhoneticConfidence,
-                CandidateId: phoneticHit.Id,
-                MatchedName: phoneticHit.FullName,
-                TopCandidates: Array.Empty<TopCandidate>());
-        }
-
+        // Pure phonetic (fuzzy missed, phonetic fired). Composite == 0.75.
         return new MatchResult(
-            Type: MatchType.NoMatch,
-            Confidence: 0.0m,
-            CandidateId: null,
-            MatchedName: null,
+            Type: MatchType.Phonetic,
+            Confidence: PhoneticConfidence,
+            CandidateId: top1.Candidate.Id,
+            MatchedName: top1.Candidate.FullName,
             TopCandidates: Array.Empty<TopCandidate>());
     }
+
+    /// <summary>
+    /// Computes the best (TokenSetRatio, Levenshtein) pair for
+    /// <paramref name="candidate"/> against the normalized input <paramref name="key"/>.
+    /// "Best" = highest ratio across full name + each alias; tied ratios
+    /// broken by smallest Levenshtein distance. The Levenshtein returned is
+    /// the minimum across all names (independent of which yielded the ratio)
+    /// because the gates are evaluated independently.
+    /// </summary>
+    private static (int Ratio, int LevenDist) ScoreFuzzy(string key, Candidate candidate)
+    {
+        var fullNameNorm = Normalizer.Prepare(candidate.FullName);
+        var bestRatio = Fuzz.TokenSetRatio(key, fullNameNorm);
+        var bestLeven = Levenshtein.EditDistance(key, fullNameNorm);
+
+        foreach (var alias in candidate.Aliases)
+        {
+            var aliasNorm = Normalizer.Prepare(alias);
+            var aliasRatio = Fuzz.TokenSetRatio(key, aliasNorm);
+            if (aliasRatio > bestRatio)
+            {
+                bestRatio = aliasRatio;
+            }
+            var aliasLeven = Levenshtein.EditDistance(key, aliasNorm);
+            if (aliasLeven < bestLeven)
+            {
+                bestLeven = aliasLeven;
+            }
+        }
+
+        return (bestRatio, bestLeven);
+    }
+
+    /// <summary>
+    /// Per-candidate scoring snapshot used by <see cref="Match(string, RosterIndex)"/>
+    /// to compute the Cycle 3.5 ambiguous-gate gap and the single-best fallback
+    /// classification. Carries source-iteration order so ties sort deterministically.
+    /// </summary>
+    private sealed record CandidateScore(
+        Candidate Candidate,
+        int SourceOrder,
+        int FuzzyRatio,
+        int LevenDist,
+        bool FuzzyGateMet,
+        bool PhoneticHit,
+        decimal Composite);
 
     /// <summary>
     /// Returns <c>true</c> when <paramref name="candidate"/>'s normalized full
