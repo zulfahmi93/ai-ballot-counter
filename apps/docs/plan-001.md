@@ -150,7 +150,7 @@ services/ocr/__pycache__/
 
 **Gate:** `docker compose up` → all three services return 200 at `/health`.
 
-**Agent:** `devops-engineer` | **Model:** Haiku | No TDD cycles
+**Agent:** `devops-engineer` | **Model:** Haiku | **Architecture review:** none — scaffold only, shipped commit e3b0ae9 | No TDD cycles
 
 1. `git init` + `.gitignore`
 2. `npx create-next-app@16 apps/web --typescript --tailwind --app --eslint`
@@ -309,7 +309,7 @@ REFACTOR (`sonnet` - `database-engineer`): Apply feedback; add `candidate_eligib
 
 ### CYCLE 1.2 — EF Core DbContext + group filtering
 
-**Primary:** `dotnet-expert`
+**Primary:** `dotnet-expert` | **Architecture review:** required (opus) — retroactive: shipped commit 1308f56 with opus pre-RED gate
 
 RED (`haiku` - `dotnet-expert`):
 ```csharp
@@ -329,7 +329,7 @@ REFACTOR (`sonnet` - `dotnet-expert`): Extract `IEntityTypeConfiguration<T>` per
 
 ### CYCLE 1.3 — Roster seed from teacher images
 
-**Primary:** `ai-engineer` (extraction design) + `python-expert` (code)
+**Primary:** `ai-engineer` (extraction design) + `python-expert` (code) | **Architecture review:** required (opus — SDK choice, runtime, mock strategy, seed.sql shape)
 
 RED (`sonnet` - `ai-engineer` + `python-expert`):
 ```python
@@ -423,6 +423,8 @@ Return JSON only.
 
 ### CYCLE 2.1 — Honorific normalizer
 
+**Primary:** `python-expert` | **Architecture review:** none — single pure-function regex normalizer, no cross-cycle contract
+
 RED (`haiku` - `python-expert`):
 ```python
 @pytest.mark.parametrize("inp,expected", [
@@ -443,6 +445,8 @@ REFACTOR (`haiku` - `python-expert`): `HONORIFIC_PATTERN` as module constant; ex
 ---
 
 ### CYCLE 2.2 — Gemini client contract
+
+**Primary:** `python-expert` | **Architecture review:** required (opus + `llm-architect` — locks `GeminiOCRClient` shape + `OcrError` hierarchy reused by Cycle 3.9)
 
 RED (`sonnet` - `python-expert`):
 ```python
@@ -481,6 +485,8 @@ REFACTOR (`sonnet` - `python-expert`): `OcrError → OcrQuotaError | OcrNetworkE
 
 ### CYCLE 2.3 — POST /ocr endpoint
 
+**Primary:** `python-expert` | **Architecture review:** deferred to Cycle 2.2 (thin FastAPI wrapper around the locked client)
+
 RED (`haiku` - `python-expert`):
 ```python
 def test_post_ocr_valid_returns_200_with_cells(client, mock_gemini_ok):
@@ -506,6 +512,8 @@ REFACTOR (`sonnet` - `python-expert`): `X-Request-ID` header passthrough; log du
 
 ### CYCLE 2.4 — Error responses
 
+**Primary:** `python-expert` | **Architecture review:** deferred to Cycle 2.2 (extends locked `OcrError` hierarchy)
+
 RED (`haiku` - `python-expert`):
 ```python
 def test_quota_exceeded_returns_503_with_retry_after(client, mock_gemini_quota):
@@ -528,7 +536,7 @@ REFACTOR (`haiku` - `python-expert`): Centralize `ErrorResponse(error: str, retr
 
 ### CYCLE 2.5 — MLOps metrics instrumentation
 
-**Primary:** `mlops-engineer`
+**Primary:** `mlops-engineer` | **Architecture review:** required (opus — locks metric schema + labels for Phase 4 dashboard reuse)
 
 RED (`haiku` - `mlops-engineer`):
 ```python
@@ -553,6 +561,8 @@ REFACTOR (`sonnet` - `mlops-engineer`): Add `GET /metrics` endpoint; add `ocr_re
 
 ### CYCLE 3.1 — Exact + alias match
 
+**Primary:** `dotnet-expert` | **Architecture review:** required (opus — locks `MatchResult` shape reused by Cycles 3.2-3.5, 3.7, 3.9)
+
 RED (`sonnet` - `dotnet-expert`):
 ```csharp
 [Fact] void Match_ByFullName_Exact() =>
@@ -575,6 +585,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): `Normalizer.Prepare(string)` static; prec
 
 ### CYCLE 3.2 — Honorific + diacritic normalize
 
+**Primary:** `dotnet-expert` | **Architecture review:** deferred to Cycle 3.1
+
 RED (`haiku` - `dotnet-expert`):
 ```csharp
 [Theory, InlineData("Cikgu Yahya","yahya"), InlineData("Pn Shu","shu"),
@@ -592,6 +604,8 @@ REFACTOR (`haiku` - `dotnet-expert`): Extract honorific list to `MatchingOptions
 ---
 
 ### CYCLE 3.3 — Fuzzy match
+
+**Primary:** `dotnet-expert` | **Architecture review:** deferred to Cycle 3.1
 
 RED (`sonnet` - `dotnet-expert`):
 ```csharp
@@ -614,6 +628,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): `IOptions<MatchingOptions>` with `FuzzyTh
 
 ### CYCLE 3.4 — Phonetic match
 
+**Primary:** `dotnet-expert` | **Architecture review:** deferred to Cycle 3.1
+
 RED (`haiku` - `dotnet-expert`):
 ```csharp
 [Theory, InlineData("Fauzy","Fauzi"), InlineData("Aishah","Aisyah"), InlineData("Saadiah","Sadiah")]
@@ -630,6 +646,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): Take max(fuzzy, phonetic) confidence; `Ma
 ---
 
 ### CYCLE 3.5 — Multi-match ambiguity
+
+**Primary:** `dotnet-expert` | **Architecture review:** deferred to Cycle 3.1 (extends `MatchResult` with `TopCandidates`)
 
 RED (`sonnet` - `dotnet-expert`):
 ```csharp
@@ -653,6 +671,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): `MatchResult` record with `IReadOnlyList<
 ---
 
 ### CYCLE 3.6 — Group eligibility pre-filter
+
+**Primary:** `dotnet-expert` | **Architecture review:** deferred to Cycle 1.2 (group filter rule locked in DB helper `candidate_eligible_for_category`)
 
 RED (`sonnet` - `dotnet-expert`):
 ```csharp
@@ -688,6 +708,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): Pure static method; extend `OcrRequest` t
 
 ### CYCLE 3.7 — Confidence routing
 
+**Primary:** `dotnet-expert` | **Architecture review:** required (opus — locks `RoutingService` cell-status contract used by Phase 4 review queue)
+
 RED (`sonnet` - `dotnet-expert`):
 ```csharp
 [Theory]
@@ -711,6 +733,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): Static routing table `IReadOnlyDictionary
 ---
 
 ### CYCLE 3.8 — Group violation routing (permissive mode)
+
+**Primary:** `dotnet-expert` | **Architecture review:** deferred to Cycle 3.7 (extends routing with `GroupCheck`)
 
 RED (`sonnet` - `dotnet-expert`):
 ```csharp
@@ -740,6 +764,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): Merge Cycle 3.7 + 3.8 routing into single
 
 ### CYCLE 3.9 — Job queue + ballot processor
 
+**Primary:** `dotnet-expert` | **Architecture review:** required (opus — Channel + BackgroundService design, retry policy, scope lifetime)
+
 RED (`haiku` - `dotnet-expert`):
 ```csharp
 [Fact] async Task Process_WritesExpectedCells() {
@@ -765,6 +791,8 @@ REFACTOR (`sonnet` - `dotnet-expert`): Polly retry policy; batch cell insert; `B
 ---
 
 ### CYCLE 3.10 — REST endpoints
+
+**Primary:** `dotnet-expert` | **Architecture review:** required (opus — REST surface contract used by all of Phase 4)
 
 RED (`haiku` - `dotnet-expert`):
 ```csharp
@@ -803,6 +831,8 @@ GET    /api/elections/{id}/export           → CSV
 
 ### CYCLE 4.1 — Auth
 
+**Primary:** `react-expert` | **Architecture review:** required (opus — Supabase auth + middleware pattern, security-sensitive)
+
 RED (`haiku` - `react-expert`):
 ```typescript
 test('unauthenticated → redirected to /login')
@@ -818,6 +848,8 @@ REFACTOR (`sonnet` - `react-expert`): Loading skeleton; error toast on login fai
 ---
 
 ### CYCLE 4.2 — Election setup + group policy
+
+**Primary:** `react-expert` | **Architecture review:** deferred to Cycle 4.1 (form + mutation patterns established there)
 
 RED (`haiku` - `react-expert`):
 ```typescript
@@ -836,6 +868,8 @@ REFACTOR (`sonnet` - `react-expert`): Extract `ElectionFormSchema`; loading stat
 
 ### CYCLE 4.3 — Candidate management (with groups)
 
+**Primary:** `react-expert` | **Architecture review:** deferred to Cycle 4.1
+
 RED (`haiku` - `react-expert`):
 ```typescript
 test('CandidateTable shows full_name + group tags + aliases')
@@ -853,6 +887,8 @@ REFACTOR (`sonnet` - `uiux-expert`): `TagInput` component for both groups and al
 
 ### CYCLE 4.4 — Ballot upload
 
+**Primary:** `react-expert` | **Architecture review:** deferred to Cycle 4.1 (upload + polling pattern)
+
 RED (`haiku` - `react-expert`):
 ```typescript
 test('dropzone accepts JPEG/PNG/WEBP; rejects PDF')
@@ -869,6 +905,8 @@ REFACTOR (`sonnet` - `react-expert`): Retry once; extract `useBallotUpload` hook
 ---
 
 ### CYCLE 4.5 — Review queue (critical)
+
+**Primary:** `react-expert` + `uiux-expert` | **Architecture review:** required (opus — critical UX, keyboard shortcuts, queue advance semantics)
 
 RED (`sonnet` - `uiux-expert` + `react-expert`):
 ```typescript
@@ -905,6 +943,8 @@ LAYOUT:
 
 ### CYCLE 4.6 — Tally dashboard
 
+**Primary:** `react-expert` | **Architecture review:** deferred to Cycle 4.5
+
 RED (`haiku` - `react-expert`):
 ```typescript
 test('BarChart per category with candidate names')
@@ -922,7 +962,7 @@ REFACTOR (`sonnet` - `uiux-expert`): Group-coloured bars; loading skeleton
 
 ## Phase 5 — Docker + deploy (≤ 2 h)
 
-**Agent:** `devops-engineer` | **Model:** Haiku | No TDD
+**Agent:** `devops-engineer` | **Model:** Haiku | **Architecture review:** required (opus — Caddy + Hetzner + auto-TLS + secrets handling) | No TDD
 
 1. Multi-stage Dockerfiles: api (`mcr.microsoft.com/dotnet/aspnet:10.0`), ocr (`python:3.13-slim`)
 2. `infra/docker-compose.yml` prod; Caddy :443
@@ -939,6 +979,8 @@ REFACTOR (`sonnet` - `uiux-expert`): Group-coloured bars; loading skeleton
 **Gate:** `ballots/b-00001.jpeg` → ≥ 5 categories extracted; `teachers/1.jpeg` → roster pre-filled.
 
 ### CYCLE 6.1 — Excel/CSV roster import
+
+**Primary:** `python-expert` | **Architecture review:** required (opus — file format contract + roster import pipeline shape)
 
 RED (`haiku` - `python-expert`):
 ```python
@@ -958,6 +1000,8 @@ REFACTOR (`sonnet` - `python-expert`): `POST /import/roster`; preview before com
 
 ### CYCLE 6.2 — Word/PDF template import
 
+**Primary:** `python-expert` | **Architecture review:** deferred to Cycle 6.1 (uses same import pipeline)
+
 RED (`haiku` - `python-expert`):
 ```python
 def test_docx_extract_categories():
@@ -976,7 +1020,7 @@ REFACTOR (`sonnet` - `python-expert`): `POST /import/template`; unified MIME typ
 
 ### CYCLE 6.3 — Image of blank ballot → VLM extraction
 
-**Domain:** `llm-architect` (prompt) + `python-expert` (code) + `ai-engineer` (quality gate)
+**Domain:** `llm-architect` (prompt) + `python-expert` (code) + `ai-engineer` (quality gate) | **Architecture review:** required (opus + `llm-architect` — VLM prompt schema + accuracy gate threshold)
 
 RED (`sonnet` - `python-expert`):
 ```python
@@ -997,6 +1041,8 @@ REFACTOR (`sonnet` - `python-expert`): `partial: true` response when low confide
 
 ### CYCLE 6.4 — Confirmation UI
 
+**Primary:** `react-expert` | **Architecture review:** deferred to Cycle 6.3
+
 RED (`haiku` - `react-expert`):
 ```typescript
 test('extracted categories shown as editable table')
@@ -1015,7 +1061,7 @@ REFACTOR (`sonnet` - `uiux-expert`): Import stepper; diff view for re-imports
 
 ## Monitoring (post-deploy, ongoing)
 
-**Agent:** `mlops-engineer` | Runs after Phase 5
+**Agent:** `mlops-engineer` | **Architecture review:** required (mlops-engineer + opus — alert thresholds, feedback loop schema) | Runs after Phase 5
 
 Key metrics to track per election:
 - OCR confidence distribution (histogram)
