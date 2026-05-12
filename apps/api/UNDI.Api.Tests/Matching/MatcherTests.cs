@@ -273,4 +273,119 @@ public sealed class MatcherTests
         var defaultResult = new Matcher().Match("Sesaidi", roster);
         defaultResult.Type.Should().Be(MatchType.Fuzzy);
     }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.4 — Phonetic match: Malay variants via Double Metaphone
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Plan-001 line 634-638 verbatim, adapted with phonetic-only theory data.
+    /// The sketch pairs (Fauzy/Fauzi, Aishah/Aisyah, Saadiah/Sadiah) are
+    /// Levenshtein-1 noise — they fuzzy-hit at default options and would pass
+    /// this test for the wrong reason (returning MatchType.Fuzzy not Phonetic).
+    /// The orchestrator pre-checked replacements that are pure phonetic-only:
+    /// at default options (FuzzyThreshold=0.70, LevenshteinMax=2) each pair
+    /// fails BOTH fuzzy gates (Lev≥3, TokenSetRatio≤67) yet shares an identical
+    /// Double Metaphone primary code, so the only path to a hit is the new
+    /// phonetic tier.
+    ///
+    ///   • "Mohamed" vs "Muhammad" → DM=MHMT, Lev=3, Token=67
+    ///   • "Faiq"    vs "Fayyaq"   → DM=FK,   Lev=3, Token=60
+    ///   • "Phaizal" vs "Faisal"   → DM=FSL,  Lev=3, Token=62
+    /// </summary>
+    [Theory]
+    [InlineData("Mohamed", "Muhammad")]
+    [InlineData("Faiq",    "Fayyaq")]
+    [InlineData("Phaizal", "Faisal")]
+    public void PhoneticMatch_MalayVariants_ReturnsPhoneticType(string written, string rosterName)
+    {
+        var candidate = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = rosterName,
+            Aliases = [],
+            Groups = [],
+        };
+
+        var result = new Matcher().Match(written, new[] { candidate });
+
+        result.Type.Should().Be(MatchType.Phonetic);
+        result.Confidence.Should().Be(0.75m);
+        result.CandidateId.Should().Be(candidate.Id);
+        // MatchedName echoes canonical FullName (architect verdict §7).
+        result.MatchedName.Should().Be(rosterName);
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.4 REFACTOR — PhoneticFuzzy when both tiers fire on same candidate
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Plan-001 line 644 + orchestrator rule: when fuzzy AND phonetic both fire
+    /// for the SAME candidate, the result is MatchType.PhoneticFuzzy at
+    /// max(fuzzyConfidence, 0.75).
+    ///
+    ///   "Khaled" vs "Khalid":
+    ///     • Double Metaphone primary code: KLT = KLT  → phonetic match
+    ///     • FuzzySharp TokenSetRatio: 83, Levenshtein: 1 → fuzzy gates pass
+    ///       (raw confidence 0.83 ≥ default FuzzyThreshold 0.70 AND Lev ≤ 2)
+    ///     • Implementer rule: phonetic on same candidate upgrades Fuzzy →
+    ///       PhoneticFuzzy at max(0.83, 0.75) = 0.83
+    /// </summary>
+    [Fact]
+    public void PhoneticFuzzy_BothTiersHitSameCandidate_ReturnsPhoneticFuzzyAtMaxConfidence()
+    {
+        var khalid = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Khalid",
+            Aliases = [],
+            Groups = [],
+        };
+
+        var result = new Matcher().Match("Khaled", new[] { khalid });
+
+        result.Type.Should().Be(MatchType.PhoneticFuzzy);
+        // FuzzySharp.TokenSetRatio("khaled","khalid")=83 — drives confidence
+        // above the 0.75 phonetic floor, so the max is the fuzzy ratio.
+        result.Confidence.Should().Be(0.83m);
+        result.CandidateId.Should().Be(khalid.Id);
+        result.MatchedName.Should().Be("Khalid");
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.4 REFACTOR — Empty primary code must not phonetic-hit
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Reviewer-pinned edge case: Phonix Double Metaphone encodes purely
+    /// non-alphabetic input (e.g. "12345") to an empty primary code. Without
+    /// the guard, the input's empty code would collide with every candidate
+    /// whose name also encodes to "" — a silent false-positive. The
+    /// <c>SafePrimary</c> helper plus the <c>!string.IsNullOrEmpty(...)</c>
+    /// guards in <c>Matcher</c> must drop both sides to NoMatch.
+    ///
+    /// (Fuzzy tier is also a miss on this pair: "12345" vs "55555" scores
+    /// TokenSetRatio=0 and Levenshtein=4 — well outside the default gates.)
+    /// </summary>
+    [Fact]
+    public void PhoneticMatch_EmptyPrimaryCode_DoesNotPhoneticHit()
+    {
+        var digitsCandidate = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "55555",
+            Aliases = [],
+            Groups = [],
+        };
+
+        var result = new Matcher().Match("12345", new[] { digitsCandidate });
+
+        result.Type.Should().Be(MatchType.NoMatch);
+        result.Confidence.Should().Be(0.0m);
+        result.CandidateId.Should().BeNull();
+    }
 }
