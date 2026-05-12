@@ -341,3 +341,27 @@ def scripted_fake_factory():
             ...
     """
     return make_scripted_fake_client
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2.3 fixture — FastAPI TestClient with DI override
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def client(fake_genai_extract):
+    """FastAPI TestClient with get_gemini_client overridden to the canned fake.
+
+    Uses app.dependency_overrides so tests never reach the real google.genai SDK.
+    The fake's _FakeModels._call_count is observable via fake_genai_extract.models._call_count.
+    """
+    from fastapi.testclient import TestClient
+    from main import app, get_gemini_client
+    from gemini_client import GeminiOCRClient
+
+    app.dependency_overrides[get_gemini_client] = lambda: GeminiOCRClient(fake_genai_extract)
+    try:
+        with TestClient(app) as tc:
+            yield tc
+    finally:
+        app.dependency_overrides.clear()
