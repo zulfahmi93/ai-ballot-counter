@@ -447,3 +447,112 @@ def client_parse_error(fake_genai_bad_json):
             yield tc
     finally:
         app.dependency_overrides.clear()
+
+
+# ---------------------------------------------------------------------------
+# Cycle 2.5 fixture — metrics state collector
+# ---------------------------------------------------------------------------
+
+
+class MetricsCollector:
+    """Introspect Prometheus metrics by full public sample name and labels.
+
+    Uses the canonical ``REGISTRY.collect()`` introspection path: each lookup
+    iterates metric families and matches samples by ``sample.name`` (the full
+    public name — Counter samples carry the ``_total`` suffix even though the
+    family ``name`` is the stripped base form).  Returns ``0.0`` when a sample
+    is absent — semantically equivalent to "never observed/incremented".
+    """
+
+    def __init__(self) -> None:
+        from prometheus_client import REGISTRY
+        self.registry = REGISTRY
+
+    def get_counter_value(self, name: str, labels: dict[str, str]) -> float:
+        """Return a Counter sample's value, or 0.0 if absent (never incremented)."""
+        for family in self.registry.collect():
+            for sample in family.samples:
+                if sample.name == name and sample.labels == labels:
+                    return sample.value
+        return 0.0
+
+    def get_histogram_count(self, name: str, labels: dict[str, str]) -> float:
+        """Return the ``<name>_count`` sample value, or 0.0 if no observation made."""
+        target = f"{name}_count"
+        for family in self.registry.collect():
+            for sample in family.samples:
+                if sample.name == target and sample.labels == labels:
+                    return sample.value
+        return 0.0
+
+    def get_histogram_sum(self, name: str, labels: dict[str, str]) -> float:
+        """Return the ``<name>_sum`` sample value, or 0.0 if no observation made."""
+        target = f"{name}_sum"
+        for family in self.registry.collect():
+            for sample in family.samples:
+                if sample.name == target and sample.labels == labels:
+                    return sample.value
+        return 0.0
+
+    def get_histogram_buckets(self, name: str) -> tuple[float, ...]:
+        """Return the histogram's upper-bound boundary sequence (including +Inf).
+
+        Bucket boundaries are identical across labelsets, so the first
+        non-empty family yields the full sequence.
+        """
+        target = f"{name}_bucket"
+        boundaries: list[float] = []
+        seen: set[float] = set()
+        for family in self.registry.collect():
+            for sample in family.samples:
+                if sample.name == target:
+                    le = float(sample.labels["le"])
+                    if le not in seen:
+                        boundaries.append(le)
+                        seen.add(le)
+            if boundaries:
+                break
+        return tuple(boundaries)
+
+    def get_gauge_value(self, name: str, labels: dict[str, str]) -> float:
+        """Return a Gauge sample's value, or 0.0 if absent.
+
+        Gauge samples carry the family name verbatim (no _total suffix),
+        so pass the base metric name (e.g. ``ocr_review_rate``).
+        """
+        for family in self.registry.collect():
+            for sample in family.samples:
+                if sample.name == name and sample.labels == labels:
+                    return sample.value
+        return 0.0
+
+
+@pytest.fixture(autouse=True)
+def metrics_collector():
+    """Reset metric state before AND after each test, then yield a MetricsCollector.
+
+    Clearing each metric's ``_metrics`` dict (labelset → child) is the
+    prometheus_client 0.21.x reset path that works uniformly for Counter,
+    Histogram, and Gauge children. Also clears the per-election ring buffers
+    (_review_buffers) added in Cycle 2.5 REFACTOR so deque state cannot bleed
+    across tests.
+    """
+    import metrics as metrics_module
+
+    targets = (
+        metrics_module.ocr_calls_total,
+        metrics_module.ocr_confidence,
+        metrics_module.ocr_rosak_count,
+        metrics_module.ocr_duration_seconds,
+        metrics_module.ocr_review_rate,
+    )
+
+    for m in targets:
+        m._metrics.clear()
+    metrics_module._review_buffers.clear()
+
+    yield MetricsCollector()
+
+    for m in targets:
+        m._metrics.clear()
+    metrics_module._review_buffers.clear()
