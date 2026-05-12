@@ -36,7 +36,7 @@
 | 2.2 | Gemini client contract | ✅ | `acc50ba` | [2.2.md](cycles/2.2.md) |
 | 2.3 | POST /ocr endpoint | ✅ | `aa0fc76` | [2.3.md](cycles/2.3.md) |
 | 2.4 | Error responses | ✅ | `b079d34` | [2.4.md](cycles/2.4.md) |
-| 2.5 | MLOps metrics | ✅ (_pending commit_) | — | [2.5.md](cycles/2.5.md) |
+| 2.5 | MLOps metrics | ✅ | `c7e57e8` | [2.5.md](cycles/2.5.md) |
 
 ## Phase 3
 
