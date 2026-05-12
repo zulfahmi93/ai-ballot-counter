@@ -1026,6 +1026,13 @@ Feedback loop:
 | 4 | OPEN | Multi-name cell → rosak OR split? | `Rosak(MultiName)` — reviewer resolves manually |
 | 5 | OPEN | Deployment domain? | `localhost` for dev |
 
+## Cycle follow-ups (NITs logged, won't-fix or deferred-structural)
+
+| From cycle | Tag | Item | Disposition |
+|---|---|---|---|
+| 1.1 | NIT | `ballot_cells.confidence` CHECK form — reviewer suggested DOMAIN | **Won't-fix.** Rewrote to `confidence between 0 and 1` for readability in REFACTOR pass 3. DOMAIN remains over-engineering for one column. |
+| 1.1 | NIT | `rosak_reason` → trigger-condition mapping at schema layer | **Resolved at schema.** Inline doc comment block in `001_init.sql` ballot_cells header lists each value's trigger condition. Python `CellResult` model + routing service docstring (Cycles 2.2 / 3.7) must mirror it. |
+
 ---
 
 ## Top 3 risks

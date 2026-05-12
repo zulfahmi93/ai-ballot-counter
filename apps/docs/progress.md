@@ -7,7 +7,7 @@
 | Phase | Description | Status |
 |---|---|---|
 | 0 | Repo scaffold | ✅ Done |
-| 1 | Supabase schema + seed | ⬜ Not started |
+| 1 | Supabase schema + seed | 🟨 In progress |
 | 2 | Python OCR service | ⬜ Not started |
 | 3 | .NET API | ⬜ Not started |
 | 4 | Next.js frontend | ⬜ Not started |
@@ -29,9 +29,18 @@
 
 | Cycle | Description | Status |
 |---|---|---|
-| 1.1 | Core schema migration | ⬜ |
+| 1.1 | Core schema migration | ✅ |
 | 1.2 | EF Core DbContext | ⬜ |
 | 1.3 | Roster seed from teacher images | ⬜ |
+
+**Cycle 1.1 notes:**
+- Migration: `supabase/migrations/001_init.sql` — 9 tables, explicit ON DELETE on every FK, NOT NULL on every required FK (8 columns), `confidence` range check, `rosak_reason_matches_status` invariant, GIN indexes on `candidates.groups`/`aliases`, `candidate_eligible_for_category()` helper (`cardinality()` + `@>`, `LANGUAGE sql STABLE`), `set_updated_at()` trigger using `clock_timestamp()` (so timestamps advance within a single tx — `moddatetime`/`now()` does not).
+- Tests: `supabase/tests/001_init_test.sql` — 110 pgTAP assertions, all green against ephemeral docker `postgres:16` + `postgresql-16-pgtap`.
+- Test harness: stub `auth.users` schema + drop `profiles.id` FK locally so `throws_ok` for `profiles.role` fires the CHECK rather than the FK. Real Supabase keeps the FK. `_chk_fixture` temp table provides parent rows for `§4b`/`§4c`/`§10b` so CHECK violations fire instead of `not_null_violation`.
+- Architecture review (opus) caught 3 blockers pre-RED: missing explicit ON DELETE per FK, missing `confidence` range check, `rosak_reason_matches_status` invariant. All resolved in REFACTOR pass 1.
+- Code review (haiku) pass 1 flagged FK nullability debt as `[REFACTOR]` — resolved in REFACTOR pass 2 (8 columns tightened to NOT NULL). REVIEW pass 2 returned `APPROVED`.
+- `categories.template_id` is RESTRICT not CASCADE (avoids impossible chain with `ballot_cells.category_id` RESTRICT).
+- REFACTOR pass 3 (no-defer policy): added 4 Phase 3/4 hot-path indexes — partial `ballot_cells (ballot_id) where status='needs_review'`, `audit_log (cell_id)`, `audit_log (actor_id, created_at desc)`, `categories (template_id, display_order)`. Rewrote `confidence` CHECK to `between 0 and 1`. Added `rosak_reason` trigger-condition doc comment block in migration.
 
 ## Phase 2 cycles
 
