@@ -1,0 +1,7 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "integration: requires GEMINI_API_KEY and teachers/*.jpeg fixtures",
+    "postgres: requires a reachable Docker daemon to spin up postgres:16-alpine via testcontainers",
+]

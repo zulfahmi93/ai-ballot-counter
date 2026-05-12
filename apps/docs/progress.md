@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | 1.1 | Core schema migration | ✅ | `49a20ea` | [1.1.md](cycles/1.1.md) |
 | 1.2 | EF Core DbContext + group filtering | ✅ | `1308f56` | [1.2.md](cycles/1.2.md) |
-| 1.3 | Roster seed from teacher images | ⬜ | — | — |
+| 1.3 | Roster seed from teacher images | ✅ | pending | [1.3.md](cycles/1.3.md) |
 
 ## Phase 2
 

@@ -1094,6 +1094,7 @@ Feedback loop:
 |---|---|---|---|
 | 1.1 | NIT | `ballot_cells.confidence` CHECK form — reviewer suggested DOMAIN | **Won't-fix.** Rewrote to `confidence between 0 and 1` for readability in REFACTOR pass 3. DOMAIN remains over-engineering for one column. |
 | 1.1 | NIT | `rosak_reason` → trigger-condition mapping at schema layer | **Resolved at schema.** Inline doc comment block in `001_init.sql` ballot_cells header lists each value's trigger condition. Python `CellResult` model + routing service docstring (Cycles 2.2 / 3.7) must mirror it. |
+| 1.3 | Cycle 2.2 GREEN req | Fake `GeminiOCRClient` must validate `contents` argument shape | **Tracked for Cycle 2.2 RED.** Reason: in Cycle 1.3 the fake client silently accepted raw `bytes` in `contents`, masking the real SDK's requirement that binary inputs be wrapped in `Part.from_bytes(...)`. Cycle 2.2's fake must reject anything that isn't a `(Part-like, str)` tuple so the same class of bug fires at unit-test time. See `apps/docs/cycles/1.3.md` §"Post-APPROVED bug fixes" for the original incident. |
 
 ---
 
