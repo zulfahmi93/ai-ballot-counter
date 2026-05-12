@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using UNDI.Api.Matching;
 using UNDI.Api.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,6 +12,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(opts =>
         builder.Configuration.GetConnectionString("Default")
         ?? builder.Configuration["DATABASE_URL"]
         ?? throw new InvalidOperationException("DATABASE_URL not configured")));
+
+builder.Services.AddSingleton<IMatcher, Matcher>();
 
 var app = builder.Build();
 
