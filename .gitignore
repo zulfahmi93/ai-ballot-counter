@@ -40,6 +40,9 @@ Thumbs.db
 .vscode/
 *.swp
 
+# Claude Code per-user settings (project agents + skills ARE committed)
+.claude/settings.local.json
+
 # Logs
 *.log
 npm-debug.log*
