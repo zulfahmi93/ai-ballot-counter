@@ -13,6 +13,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(opts =>
         ?? builder.Configuration["DATABASE_URL"]
         ?? throw new InvalidOperationException("DATABASE_URL not configured")));
 
+builder.Services.Configure<MatchingOptions>(
+    builder.Configuration.GetSection(MatchingOptions.SectionName));
 builder.Services.AddSingleton<IMatcher, Matcher>();
 
 var app = builder.Build();

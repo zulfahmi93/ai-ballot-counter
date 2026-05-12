@@ -43,7 +43,7 @@
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
 | 3.1 | Exact + alias match | ✅ | `1677d93` | [3.1.md](cycles/3.1.md) |
-| 3.2 | Honorific + diacritic normalize | ⬜ | — | — |
+| 3.2 | Honorific + diacritic normalize | ✅ (_pending commit_) | — | [3.2.md](cycles/3.2.md) |
 | 3.3 | Fuzzy match | ⬜ | — | — |
 | 3.4 | Phonetic match | ⬜ | — | — |
 | 3.5 | Multi-match ambiguity | ⬜ | — | — |
