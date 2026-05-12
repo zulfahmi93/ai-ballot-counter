@@ -29,15 +29,28 @@ from scripts.seed_teachers import extract_teachers_from_image, normalize_name
 # If either prerequisite is absent the whole module is skipped immediately,
 # keeping CI green without requiring real credentials.
 #
-# The fixture path is resolved relative to the repo root (the directory four
-# levels up from this file: tests/ → ocr/ → services/ → repo) so the test
-# behaves the same whether pytest runs from the repo root or from
-# ``services/ocr`` (the configured ``testpaths`` base).
+# Fixture path discovery: walk up from this file looking for a ``teachers``
+# sibling. Works whether pytest runs from the repo root (parents[3] is the
+# repo) or from inside the OCR container (only ``services/ocr`` is mounted at
+# ``/app``, so parents[3] would IndexError). Either way, if no ``teachers``
+# dir is reachable, the integration suite skips cleanly.
 # ---------------------------------------------------------------------------
 
 _GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEACHER_IMAGE_PATH = str(_REPO_ROOT / "teachers" / "1.jpeg")
+
+
+def _find_teachers_image() -> str:
+    env_override = os.environ.get("UNDI_TEACHERS_DIR")
+    if env_override:
+        return str(Path(env_override) / "1.jpeg")
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "teachers" / "1.jpeg"
+        if candidate.exists():
+            return str(candidate)
+    return ""
+
+
+_TEACHER_IMAGE_PATH = _find_teachers_image()
 
 
 @pytest.fixture(autouse=True, scope="module")

@@ -19,6 +19,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from models import CandidateExtraction, RosterExtraction
+from normalize import HONORIFIC_LIST_DEFAULT
 
 
 # ---------------------------------------------------------------------------
@@ -46,13 +47,14 @@ class OcrParseError(OcrError):
 # Prompt — locked verbatim by the architect for Cycle 1.3
 # ---------------------------------------------------------------------------
 
-ROSTER_EXTRACTION_PROMPT = """\
+_HONORIFICS_STR = ", ".join(HONORIFIC_LIST_DEFAULT)
+ROSTER_EXTRACTION_PROMPT = f"""\
 You are extracting a roster from a scanned document.
 
 Read every legible name in the image.  For each entry return:
 
 * `full_name`: the person's name exactly as written, trimmed of stray
-  whitespace.  Do NOT prefix honorifics (Cikgu, Pn, Encik, etc.); strip
+  whitespace.  Do NOT prefix honorifics ({_HONORIFICS_STR}); strip
   them.  Preserve original casing where possible.
 * `groups`: a list of classification tags visible on the row.  Common
   tags include gender (`M` for male / lelaki, `F` for female / perempuan)
@@ -66,7 +68,7 @@ Rules:
 2. Skip illegible entries entirely rather than guessing.
 3. Do not invent groups that are not visible on the row.
 4. Return JSON only — no prose, no markdown fences.  The shape is
-   `{"candidates": [{"full_name": "...", "groups": ["..."]}]}`.
+   `{{"candidates": [{{"full_name": "...", "groups": ["..."]}}]}}`.
 """
 
 

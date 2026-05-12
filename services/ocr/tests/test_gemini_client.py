@@ -11,8 +11,10 @@ from gemini_client import (
     OcrNetworkError,
     OcrParseError,
     OcrQuotaError,
+    ROSTER_EXTRACTION_PROMPT,
 )
 from models import CandidateExtraction
+from normalize import HONORIFIC_LIST_DEFAULT
 
 
 # ---------------------------------------------------------------------------
@@ -155,3 +157,19 @@ class TestExceptionHierarchy:
     def test_ocr_parse_error_can_be_raised_and_caught_as_ocr_error(self) -> None:
         with pytest.raises(OcrError):
             raise OcrParseError("parse failure")
+
+
+# ---------------------------------------------------------------------------
+# Honorific list wiring (lock-in test)
+# ---------------------------------------------------------------------------
+
+
+class TestHonorificListWiring:
+    def test_honorific_list_default_is_non_empty_tuple_of_strings(self) -> None:
+        assert isinstance(HONORIFIC_LIST_DEFAULT, tuple)
+        assert len(HONORIFIC_LIST_DEFAULT) > 0
+        assert all(isinstance(h, str) for h in HONORIFIC_LIST_DEFAULT)
+
+    @pytest.mark.parametrize("honorific", HONORIFIC_LIST_DEFAULT)
+    def test_every_honorific_appears_in_prompt(self, honorific: str) -> None:
+        assert honorific in ROSTER_EXTRACTION_PROMPT

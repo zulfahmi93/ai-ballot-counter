@@ -32,7 +32,7 @@
 
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
-| 2.1 | Honorific normalizer | ⬜ | — | — |
+| 2.1 | Honorific normalizer | ✅ | _pending_ | [2.1.md](cycles/2.1.md) |
 | 2.2 | Gemini client contract | ⬜ | — | — |
 | 2.3 | POST /ocr endpoint | ⬜ | — | — |
 | 2.4 | Error responses | ⬜ | — | — |
