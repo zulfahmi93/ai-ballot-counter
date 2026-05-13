@@ -57,7 +57,7 @@
 
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
-| 4.1 | Auth | ✅ | `pending` | [4.1.md](cycles/4.1.md) |
+| 4.1 | Auth | ✅ | `5a1b322` | [4.1.md](cycles/4.1.md) |
 | 4.2 | Election setup | ⬜ | — | — |
 | 4.3 | Candidate management | ⬜ | — | — |
 | 4.4 | Ballot upload | ⬜ | — | — |
