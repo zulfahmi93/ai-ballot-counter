@@ -76,5 +76,5 @@
 |---|---|---|---|---|
 | 6.1 | Excel/CSV roster import | ✅ | `bd53e77` | [6.1.md](cycles/6.1.md) |
 | 6.2 | Word/PDF template import | ✅ | `065cb88` | [6.2.md](cycles/6.2.md) |
-| 6.3 | Image → VLM extraction | ✅ | `<HASH>` | [6.3.md](cycles/6.3.md) |
+| 6.3 | Image → VLM extraction | ✅ | `dee3dd0` | [6.3.md](cycles/6.3.md) |
 | 6.4 | Confirmation UI | ⬜ | — | — |
