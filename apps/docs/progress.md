@@ -10,7 +10,7 @@
 | 1 | Supabase schema + seed | 🟨 In progress |
 | 2 | Python OCR service | ⬜ Not started |
 | 3 | .NET API | ⬜ Not started |
-| 4 | Next.js frontend | ⬜ Not started |
+| 4 | Next.js frontend | 🟨 In progress |
 | 5 | Docker + deploy | ⬜ Not started |
 | 6 | Smart onboarding import | ⬜ Not started |
 
@@ -57,7 +57,7 @@
 
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
-| 4.1 | Auth | ⬜ | — | — |
+| 4.1 | Auth | ✅ | `5a1b322` | [4.1.md](cycles/4.1.md) |
 | 4.2 | Election setup | ⬜ | — | — |
 | 4.3 | Candidate management | ⬜ | — | — |
 | 4.4 | Ballot upload | ⬜ | — | — |
