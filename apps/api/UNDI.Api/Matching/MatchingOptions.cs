@@ -51,6 +51,22 @@ public sealed class MatchingOptions
     /// floor we expect once OCR confidence + ambiguity routing land in Cycle 3.5+;
     /// the current 0.70 default exists so the RED contract passes today. See
     /// <c>apps/docs/cycles/3.3.md</c> for the deviation rationale.)
+    ///
+    /// <para>
+    /// <b>Operator warning — phonetic-floor interaction (Cycle 3.5 step 4):</b>
+    /// <see cref="UNDI.Api.Matching.Matcher"/> uses <see cref="FuzzyThreshold"/>
+    /// as the gate for ALL tiers (fuzzy AND phonetic), not just the fuzzy path.
+    /// Pure phonetic-only hits publish at a flat <c>0.75m</c> floor (see
+    /// <c>Matcher.PhoneticConfidence</c>). If an operator raises
+    /// <see cref="FuzzyThreshold"/> above <c>0.75</c> (e.g. <c>0.85</c> for a
+    /// stricter production deployment), phonetic-only matches WILL drop to
+    /// <see cref="UNDI.Api.Matching.MatchType.NoMatch"/> alongside the weak
+    /// fuzzy hits the operator intended to filter. This is the current
+    /// shipped behaviour and is intentional — Cycle 3.7's confidence-routing
+    /// work is tracked to split the phonetic floor into its own option
+    /// (planned <c>PhoneticConfidenceFloor</c>) so the two tiers can be
+    /// tuned independently. See plan-001 §"Cycle follow-ups".
+    /// </para>
     /// </summary>
     public decimal FuzzyThreshold { get; set; } = 0.70m;
 
