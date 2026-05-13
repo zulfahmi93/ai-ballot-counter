@@ -25,6 +25,28 @@ Every cycle in `plan-001.md` carries an `**Architecture review:**` field on its 
 
 This rule trades a small one-time plan-editing cost for permanent immunity to "I thought this cycle was trivial" drift.
 
+## Reviewer separation — never self-review
+
+REVIEW must be performed by a fresh `code-reviewer` sub-agent spawned via the `Agent` tool. The cycle orchestrator MUST NOT review its own work — and "the orchestrator's work" includes everything the orchestrator wrote directly AND everything its RED/GREEN/REFACTOR sub-agents wrote on its behalf. Both share the orchestrator's context and blind spots.
+
+Why this matters:
+
+- A reviewer's job is to catch what the implementer missed. An agent that already read the GREEN diff in its own context has the same blind spots as the implementer.
+- The `code-reviewer` sub-agent's **fresh context** is what makes BLOCKER / REFACTOR findings load-bearing. Self-review collapses RED → GREEN → REVIEW into "implementer signs off on implementer" — the gate is silently degraded.
+- Self-review APPROVED ≠ separate-reviewer APPROVED. They are not interchangeable, even if the orchestrator's reasoning is careful.
+
+If the `Agent` tool is unavailable in the orchestrator's harness — **STOP** and write `AUTONOMOUS_RUN_STATUS.md`. Do NOT substitute orchestrator-side judgment for a separate REVIEW pass. The cycle is incomplete until a separate `code-reviewer` signs off.
+
+Permitted orchestrator-side reads that are NOT REVIEW (do not confuse with self-review):
+
+- **Post-APPROVED sanity check** — orchestrator confirms files exist at expected paths, `dotnet test` / `pytest` gate passes, commit precondition holds. This is commit-precondition verification, not REVIEW.
+- **Anti-hallucination guard authoring** — orchestrator drafts the pass-2 REVIEW prompt with verified-existing paths + prior gate quote (see §Reviewer hallucination guard). Orchestrator filters reviewer hallucinations against independently-verified state; it does not author findings of its own.
+- **Reviewer-prompt assembly** — orchestrator picks the reviewer model + writes the prompt body. Different from authoring the findings.
+
+If a reviewer's findings appear wrong, the next pass goes to a fresh `code-reviewer` (with the anti-hallucination guard injected) — never to the orchestrator's own judgment.
+
+Cycle notes file (§"Reviewer findings + resolution") records reviewer agent ID per pass. If a cycle's notes show "self-review" anywhere in that table, the cycle is non-compliant; the master must STOP + STATUS.md.
+
 ## Subagent prompt skeleton
 
 Every RED / GREEN / REVIEW / REFACTOR prompt MUST include:
