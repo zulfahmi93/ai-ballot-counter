@@ -557,4 +557,82 @@ public sealed class MatcherTests
         var topTwoIds = first.TopCandidates.Take(2).Select(t => t.CandidateId).ToHashSet();
         topTwoIds.Should().BeEquivalentTo(new[] { norah.Id, noria.Id });
     }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.7 — Split-floor pinning (PhoneticConfidenceFloor knob)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Cycle 3.7 pinning: raising FuzzyThreshold to 0.95 must NOT drop pure-phonetic
+    /// hits to NoMatch, because PhoneticConfidenceFloor (0.75 default) is a separate
+    /// knob that gates the phonetic-only tier. This is the operator-warning case
+    /// flagged in MatchingOptions.FuzzyThreshold's XML doc and tracked as the
+    /// 3.4/3.5 follow-up row in plan-001 §"Cycle follow-ups".
+    ///
+    /// Pair: "Mohamed" vs "Muhammad" — DM primary MHMT=MHMT (phonetic-only;
+    /// ratio 67, Lev 3 — both fuzzy gates miss).
+    /// </summary>
+    [Fact]
+    public void PhoneticOnly_RaisedFuzzyThreshold_StillPublishesAtPhoneticFloor()
+    {
+        var muhammad = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Muhammad",
+            Aliases = [],
+            Groups = [],
+        };
+        var options = Options.Create(new MatchingOptions
+        {
+            FuzzyThreshold = 0.95m,
+            LevenshteinMax = 2,
+            PhoneticConfidenceFloor = 0.75m,
+        });
+
+        var result = new Matcher(options).Match("Mohamed", new[] { muhammad });
+
+        result.Type.Should().Be(MatchType.Phonetic);
+        result.Confidence.Should().Be(0.75m);
+        result.CandidateId.Should().Be(muhammad.Id);
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.7 — PhoneticFuzzyMinConfidence pinning
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Cycle 3.7 pinning: PhoneticFuzzyMinConfidence is a separate gate on the
+    /// PhoneticFuzzy upgrade band. Default-binds to FuzzyThreshold, so preserves
+    /// 3.4's Khaled/Khalid behaviour. Raising it above the fuzzy ratio demotes
+    /// PhoneticFuzzy back to either Fuzzy (if fuzzy gate still met) or Phonetic
+    /// (per-tier downgrade depends on which tier qualifies independently).
+    ///
+    /// Pair: "Khaled" vs "Khalid" — ratio 83, Lev 1, DM KLT=KLT. At default
+    /// MinConfidence (0.70) → PhoneticFuzzy at 0.83. At MinConfidence = 0.90
+    /// (above the fuzzy ratio) → drops back to Fuzzy at 0.83 because the fuzzy
+    /// gate alone still qualifies and phonetic identity no longer composes.
+    /// </summary>
+    [Fact]
+    public void PhoneticFuzzyMinConfidence_RaisedAboveFuzzyRatio_DowngradesToFuzzy()
+    {
+        var khalid = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Khalid",
+            Aliases = [],
+            Groups = [],
+        };
+        var options = Options.Create(new MatchingOptions
+        {
+            PhoneticFuzzyMinConfidence = 0.90m, // above the 0.83 fuzzy ratio
+        });
+
+        var result = new Matcher(options).Match("Khaled", new[] { khalid });
+
+        result.Type.Should().Be(MatchType.Fuzzy);
+        result.Confidence.Should().Be(0.83m);
+        result.CandidateId.Should().Be(khalid.Id);
+    }
 }

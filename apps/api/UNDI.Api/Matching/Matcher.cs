@@ -17,8 +17,10 @@ namespace UNDI.Api.Matching;
 /// Cycle 3.4: phonetic fallback via Phonix Double Metaphone primary-code comparison.
 /// When the fuzzy tier finds a hit AND the same candidate ALSO matches phonetically,
 /// the result is upgraded to <see cref="MatchType.PhoneticFuzzy"/> at
-/// <c>max(fuzzyConfidence, 0.75)</c>. Pure phonetic (fuzzy missed, phonetic hit
-/// any candidate) publishes <see cref="MatchType.Phonetic"/> at flat 0.75.
+/// <c>max(fuzzyConfidence, PhoneticConfidenceFloor)</c>, subject to the
+/// <see cref="MatchingOptions.PhoneticFuzzyMinConfidence"/> gate. Pure phonetic
+/// (fuzzy missed, phonetic hit any candidate) publishes <see cref="MatchType.Phonetic"/>
+/// at <see cref="MatchingOptions.PhoneticConfidenceFloor"/>.
 /// Cycle 3.5: when the top-2 candidates score within
 /// <see cref="AmbiguousGap"/> of each other (and both clear the fuzzy gate),
 /// publish <see cref="MatchType.Ambiguous"/> with the top-3 candidates in
@@ -30,12 +32,6 @@ internal sealed class Matcher : IMatcher
     // we reserve [PublishConfidenceFloor, 1.0) for Fuzzy and 1.0 for Exact).
     // 0.75m matches plan-001 line 615's locked RED test floor.
     private const decimal PublishConfidenceFloor = 0.75m;
-
-    // Cycle 3.4: flat phonetic confidence per plan-001 line 640
-    // ("compare first code; confidence = 0.75"). The same constant is the
-    // minimum-fuzzy floor by design: a pure phonetic hit and a pure
-    // borderline fuzzy hit land at the same published confidence.
-    private const decimal PhoneticConfidence = 0.75m;
 
     // Cycle 3.5: strict less-than gap between top-1 and top-2 composite scores
     // that triggers Ambiguous. Plan-001 line 667 explicitly warns this is
@@ -118,7 +114,7 @@ internal sealed class Matcher : IMatcher
                     ? PublishConfidenceFloor
                     : rawConfidence;
             }
-            var phoneticComposite = phoneticHit ? PhoneticConfidence : 0m;
+            var phoneticComposite = phoneticHit ? _options.PhoneticConfidenceFloor : 0m;
 
             var composite = fuzzyComposite > phoneticComposite
                 ? fuzzyComposite
@@ -145,20 +141,22 @@ internal sealed class Matcher : IMatcher
 
         var top1 = scored.Count > 0 ? scored[0] : null;
 
-        // No candidate cleared a tier → NoMatch. Per orchestrator step 4:
-        // even with multiple sub-threshold candidates clustered, top-1 below
-        // the configured FuzzyThreshold returns NoMatch (no Ambiguous, no
-        // single-best). Composite is 0 when neither tier fires, OR 0.75 when
-        // phonetic-only fires; the latter falls below a raised FuzzyThreshold
-        // (e.g. 0.95) and must NOT publish a phonetic hit in that case.
-        if (top1 is null || top1.Composite < _options.FuzzyThreshold)
+        // No candidate cleared a tier → NoMatch.
+        if (top1 is null)
         {
-            return new MatchResult(
-                Type: MatchType.NoMatch,
-                Confidence: 0.0m,
-                CandidateId: null,
-                MatchedName: null,
-                TopCandidates: Array.Empty<TopCandidate>());
+            return new MatchResult(MatchType.NoMatch, 0.0m, null, null, Array.Empty<TopCandidate>());
+        }
+
+        // Per-tier floor: a candidate that only qualified phonetically (no fuzzy gate
+        // met) is gated by PhoneticConfidenceFloor; any candidate that qualified via
+        // the fuzzy gate (with or without phonetic) is gated by FuzzyThreshold.
+        var floor = (top1.PhoneticHit && !top1.FuzzyGateMet)
+            ? _options.PhoneticConfidenceFloor
+            : _options.FuzzyThreshold;
+
+        if (top1.Composite < floor)
+        {
+            return new MatchResult(MatchType.NoMatch, 0.0m, null, null, Array.Empty<TopCandidate>());
         }
 
         // Cycle 3.5 — Ambiguous gate per orchestrator step 5. Requires:
@@ -197,9 +195,10 @@ internal sealed class Matcher : IMatcher
 
         // Single best — fall back to the 3.3/3.4 result classification.
         // The composite-score path is consistent with the tier-specific
-        // confidence rules: PhoneticFuzzy at max(fuzzy, 0.75), Fuzzy at
-        // floored ratio, Phonetic at flat 0.75.
-        if (top1.FuzzyGateMet && top1.PhoneticHit)
+        // confidence rules: PhoneticFuzzy at max(fuzzy, PhoneticConfidenceFloor),
+        // Fuzzy at floored ratio, Phonetic at PhoneticConfidenceFloor.
+        if (top1.FuzzyGateMet && top1.PhoneticHit
+            && top1.Composite >= _options.PhoneticFuzzyMinConfidence)
         {
             return new MatchResult(
                 Type: MatchType.PhoneticFuzzy,
@@ -219,10 +218,10 @@ internal sealed class Matcher : IMatcher
                 TopCandidates: Array.Empty<TopCandidate>());
         }
 
-        // Pure phonetic (fuzzy missed, phonetic fired). Composite == 0.75.
+        // Pure phonetic (fuzzy missed, phonetic fired). Composite == PhoneticConfidenceFloor.
         return new MatchResult(
             Type: MatchType.Phonetic,
-            Confidence: PhoneticConfidence,
+            Confidence: _options.PhoneticConfidenceFloor,
             CandidateId: top1.Candidate.Id,
             MatchedName: top1.Candidate.FullName,
             TopCandidates: Array.Empty<TopCandidate>());

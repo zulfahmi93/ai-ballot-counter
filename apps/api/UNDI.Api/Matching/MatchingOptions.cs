@@ -6,9 +6,11 @@ namespace UNDI.Api.Matching;
 /// election-specific honorific sets (e.g. corporate boards vs. school PTAs)
 /// without recompiling.
 ///
-/// Future cycles will extend this type:
-///   - 3.3 fuzzy thresholds (FuzzyThreshold, LevenshteinMax)
-///   - 3.7 confidence routing thresholds
+/// Knob inventory (cycle of origin in brackets):
+///   - <see cref="HonorificsPattern"/> [3.2]
+///   - <see cref="FuzzyThreshold"/>, <see cref="LevenshteinMax"/> [3.3]
+///   - <see cref="AcceptConfidenceFloor"/>, <see cref="PhoneticConfidenceFloor"/>,
+///     <see cref="PhoneticFuzzyMinConfidence"/> [3.7]
 /// </summary>
 public sealed class MatchingOptions
 {
@@ -53,22 +55,45 @@ public sealed class MatchingOptions
     /// <c>apps/docs/cycles/3.3.md</c> for the deviation rationale.)
     ///
     /// <para>
-    /// <b>Operator warning — phonetic-floor interaction (Cycle 3.5 step 4):</b>
-    /// <see cref="UNDI.Api.Matching.Matcher"/> uses <see cref="FuzzyThreshold"/>
-    /// as the gate for ALL tiers (fuzzy AND phonetic), not just the fuzzy path.
-    /// Pure phonetic-only hits publish at a flat <c>0.75m</c> floor (see
-    /// <c>Matcher.PhoneticConfidence</c>). If an operator raises
-    /// <see cref="FuzzyThreshold"/> above <c>0.75</c> (e.g. <c>0.85</c> for a
-    /// stricter production deployment), phonetic-only matches WILL drop to
-    /// <see cref="UNDI.Api.Matching.MatchType.NoMatch"/> alongside the weak
-    /// fuzzy hits the operator intended to filter. This is the current
-    /// shipped behaviour and is intentional — Cycle 3.7's confidence-routing
-    /// work is tracked to split the phonetic floor into its own option
-    /// (planned <c>PhoneticConfidenceFloor</c>) so the two tiers can be
-    /// tuned independently. See plan-001 §"Cycle follow-ups".
+    /// <b>Operator warning — phonetic-floor interaction:</b>
+    /// Cycle 3.7 introduced <see cref="PhoneticConfidenceFloor"/> to split the
+    /// floors; raising <see cref="FuzzyThreshold"/> no longer collateral-drops
+    /// phonetic-only hits unless <see cref="PhoneticConfidenceFloor"/> is also raised.
     /// </para>
     /// </summary>
     public decimal FuzzyThreshold { get; set; } = 0.70m;
+
+    /// <summary>
+    /// Minimum confidence required for <see cref="RoutingService"/> to publish
+    /// a match result as <c>Accepted</c> rather than <c>NeedsReview</c>.
+    /// Default <c>0.85m</c>. See Cycle 3.7 confidence-routing contract.
+    /// </summary>
+    public decimal AcceptConfidenceFloor { get; set; } = 0.85m;
+
+    /// <summary>
+    /// Floor confidence for pure-phonetic (no fuzzy gate met) hits in
+    /// <see cref="Matcher"/>. Decouples the phonetic-only tier from
+    /// <see cref="FuzzyThreshold"/> so operators can raise the fuzzy gate
+    /// without collateral-dropping phonetic-only matches. Default <c>0.75m</c>.
+    /// See Cycle 3.7 follow-up tracked in plan-001 §"Cycle follow-ups".
+    /// </summary>
+    public decimal PhoneticConfidenceFloor { get; set; } = 0.75m;
+
+    private decimal? _phoneticFuzzyMinConfidence;
+
+    /// <summary>
+    /// Minimum composite confidence required to publish a result as
+    /// <see cref="MatchType.PhoneticFuzzy"/> rather than falling through to
+    /// the plain <see cref="MatchType.Fuzzy"/> branch. Default-binds to
+    /// <see cref="FuzzyThreshold"/> so Cycle 3.4's Khaled/Khalid behaviour
+    /// (PhoneticFuzzy at 0.83) is preserved at defaults. See Cycle 3.7
+    /// follow-up tracked in plan-001 §"Cycle follow-ups".
+    /// </summary>
+    public decimal PhoneticFuzzyMinConfidence
+    {
+        get => _phoneticFuzzyMinConfidence ?? FuzzyThreshold;
+        set => _phoneticFuzzyMinConfidence = value;
+    }
 
     /// <summary>
     /// Maximum Levenshtein edit distance that still qualifies as a Cycle 3.3
