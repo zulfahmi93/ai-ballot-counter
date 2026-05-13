@@ -1,3 +1,6 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+  "real_gemini: tests that hit the live Gemini API (require GEMINI_API_KEY + ballots/b-00001.jpeg)",
+]

@@ -5,6 +5,34 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class VlmCategory(BaseModel):
+    """A single voting category extracted from a ballot image via VLM.
+
+    Used by ``CategoryExtractionResponse`` (Gemini JSON parsing) and as the
+    element type of ``CategoryImportResult.categories``.
+
+    ``extra="forbid"`` ensures hallucinated Gemini fields are rejected at
+    validation time rather than silently swallowed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1)
+    required_group: str | None = None
+
+
+class CategoryImportResult(BaseModel):
+    """Result returned by the VLM image extraction path.
+
+    Mirrors the shape of ``RosterImportResult`` so consumers have a consistent
+    import-service response contract.
+    """
+
+    categories: list[VlmCategory]
+    partial: bool
+    errors: list[str]
+
+
 class ImportedCandidate(BaseModel):
     """A single candidate row parsed from an import file."""
 

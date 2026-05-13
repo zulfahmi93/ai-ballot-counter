@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, Request, UploadFile
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Request, UploadFile
 from fastapi.responses import JSONResponse
+from prometheus_client import make_asgi_app
 
 from extract import MissingNameColumnError, UnsupportedMimeError, extract_roster_from_file
-from models import RosterImportResult, TemplateImportResult
+from image_vlm import GeminiImageClient, VlmParseError, extract_categories_from_image, get_image_client
+from models import CategoryImportResult, RosterImportResult, TemplateImportResult
 from template import extract_categories_from_file
+
+# Mime allowlist for image uploads
+_IMAGE_MIMES = {"image/jpeg", "image/png"}
+_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 _COMMIT_NOT_IMPLEMENTED_MESSAGE = (
     "Confirm/persist endpoint will be wired in a later cycle "
@@ -15,6 +23,7 @@ _COMMIT_NOT_IMPLEMENTED_MESSAGE = (
 )
 
 app = FastAPI(title="UNDI Import Service", version="0.1.0")
+app.mount("/metrics", make_asgi_app())
 
 
 @app.get("/health")
@@ -90,3 +99,68 @@ async def post_import_template(file: UploadFile) -> TemplateImportResult:
         mime=file.content_type or "",
         filename=file.filename,
     )
+
+
+@app.exception_handler(VlmParseError)
+async def _handle_vlm_parse_error(
+    request: Request, exc: VlmParseError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": "vlm_parse_failed",
+            "details": {"message": str(exc)},
+        },
+    )
+
+
+def _resolve_image_mime(file: UploadFile) -> str | None:
+    """Resolve the effective mime type for an uploaded image file.
+
+    Tries ``file.content_type`` first.  For ``application/octet-stream`` or
+    blank content-type, falls back to the file extension.
+
+    Returns:
+        A mime string from ``_IMAGE_MIMES`` if accepted; ``None`` otherwise.
+    """
+    ct = (file.content_type or "").lower().split(";")[0].strip()
+    if ct in _IMAGE_MIMES:
+        return ct
+    if ct in ("application/octet-stream", ""):
+        # Fall back to extension
+        ext = Path(file.filename or "").suffix.lower()
+        if ext in _IMAGE_EXTENSIONS:
+            return "image/jpeg" if ext in (".jpg", ".jpeg") else "image/png"
+    return None
+
+
+@app.post("/import/image-template", response_model=None)
+async def post_import_image_template(
+    file: UploadFile,
+    image_client: GeminiImageClient = Depends(get_image_client),
+) -> CategoryImportResult | JSONResponse:
+    """Extract voting categories from an uploaded ballot image using VLM.
+
+    Accepts ``image/jpeg`` and ``image/png``.  For ``application/octet-stream``
+    or blank content-type, falls back to the file extension (``.jpg``,
+    ``.jpeg``, ``.png``).
+
+    Returns:
+        ``CategoryImportResult`` (200) on success.
+
+    Errors:
+        - Unsupported mime type → 415
+        - ``VlmParseError`` (both attempts fail) → 422 with ``vlm_parse_failed``
+    """
+    mime = _resolve_image_mime(file)
+    if mime is None:
+        return JSONResponse(
+            status_code=415,
+            content={
+                "error": "unsupported_mime",
+                "details": {"mime": file.content_type or ""},
+            },
+        )
+
+    data = await file.read()
+    return extract_categories_from_image(data, client=image_client)
