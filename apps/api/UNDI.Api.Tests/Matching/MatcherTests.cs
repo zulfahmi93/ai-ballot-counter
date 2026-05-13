@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.Options;
+using Phonix;
 using UNDI.Api.Matching;
 using UNDI.Api.Persistence.Entities;
 // Disambiguate from System.IO.MatchType which is pulled in by ImplicitUsings.
@@ -350,6 +351,9 @@ public sealed class MatcherTests
         result.Type.Should().Be(MatchType.PhoneticFuzzy);
         // FuzzySharp.TokenSetRatio("khaled","khalid")=83 — drives confidence
         // above the 0.75 phonetic floor, so the max is the fuzzy ratio.
+        // The exact 0.83m pin is FuzzySharp-version-locked at 2.0.2 (see
+        // apps/api/UNDI.Api/UNDI.Api.csproj). If the package is upgraded and
+        // the score drifts, update this pin together with the version bump.
         result.Confidence.Should().Be(0.83m);
         result.CandidateId.Should().Be(khalid.Id);
         result.MatchedName.Should().Be("Khalid");
@@ -387,6 +391,34 @@ public sealed class MatcherTests
         result.Type.Should().Be(MatchType.NoMatch);
         result.Confidence.Should().Be(0.0m);
         result.CandidateId.Should().BeNull();
+    }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.4 retroactive REVIEW NIT — pin Phonix BuildKey codes used by
+    // the Theory above so documentation drift is caught explicitly. Without
+    // this, a Phonix update that re-encodes any of these strings could let
+    // the Theory continue to pass (because both sides still encode identically)
+    // while the comment block above (claiming MHMT / FK / FSL / KLT) silently
+    // becomes a lie. Pinning the exact code surfaces drift via test failure.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void PhoneticEncoder_MalayVariants_ProducePinnedPrimaryCodes()
+    {
+        // Pinned against Phonix 1.0.2 (see apps/api/UNDI.Api/UNDI.Api.csproj).
+        // If the package is upgraded and any code shifts, update both this
+        // test AND the comment blocks of the Phonetic / PhoneticFuzzy theory
+        // rows above in the same commit.
+        var dm = new DoubleMetaphone();
+
+        dm.BuildKey("mohamed").Should().Be("MHMT");
+        dm.BuildKey("muhammad").Should().Be("MHMT");
+        dm.BuildKey("faiq").Should().Be("FK");
+        dm.BuildKey("fayyaq").Should().Be("FK");
+        dm.BuildKey("phaizal").Should().Be("FSL");
+        dm.BuildKey("faisal").Should().Be("FSL");
+        dm.BuildKey("khaled").Should().Be("KLT");
+        dm.BuildKey("khalid").Should().Be("KLT");
     }
 
     // -------------------------------------------------------------------------
