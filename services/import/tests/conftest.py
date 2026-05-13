@@ -116,3 +116,84 @@ def sample_no_name_column_xlsx_bytes() -> bytes:
         {"Gender": "F", "Aliases": ""},
     ]
     return _build_xlsx(rows)
+
+
+def _build_docx(paragraphs: list[str]) -> bytes:
+    """Build an in-memory DOCX from a list of paragraph strings.
+
+    Args:
+        paragraphs: List of strings; each becomes a paragraph.
+
+    Returns:
+        DOCX bytes (no file committed).
+    """
+    pytest.importorskip("docx")
+    from docx import Document
+
+    doc = Document()
+    for para_text in paragraphs:
+        doc.add_paragraph(para_text)
+
+    output = io.BytesIO()
+    doc.save(output)
+    output.seek(0)
+    return output.getvalue()
+
+
+def _build_pdf(lines: list[str]) -> bytes:
+    """Build an in-memory PDF from a list of text lines.
+
+    Args:
+        lines: List of strings; each becomes a separate line in the PDF.
+
+    Returns:
+        PDF bytes (no file committed).
+    """
+    pytest.importorskip("reportlab")
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.pagesizes import letter
+
+    output = io.BytesIO()
+    c = canvas.Canvas(output, pagesize=letter)
+    y_position = 750  # Start from top of page
+
+    for line in lines:
+        c.drawString(50, y_position, line)
+        y_position -= 20
+
+    c.save()
+    output.seek(0)
+    return output.getvalue()
+
+
+@pytest.fixture
+def sample_template_docx_bytes() -> bytes:
+    """DOCX template: 3 categories including group hint and unrestricted."""
+    paragraphs = [
+        "Ketua Kelas (Lelaki)",
+        "Wakil Ketua Kelas",
+        "President",
+    ]
+    return _build_docx(paragraphs)
+
+
+@pytest.fixture
+def sample_template_pdf_bytes() -> bytes:
+    """PDF template: 2 categories with mixed group hints."""
+    lines = [
+        "Ketua Kelas (Lelaki)",
+        "President",
+    ]
+    return _build_pdf(lines)
+
+
+@pytest.fixture
+def sample_group_hint_docx_bytes() -> bytes:
+    """DOCX template: single line with group hint."""
+    return _build_docx(["Ketua Kelas (Lelaki)"])
+
+
+@pytest.fixture
+def sample_no_group_hint_docx_bytes() -> bytes:
+    """DOCX template: single line without group hint."""
+    return _build_docx(["President"])

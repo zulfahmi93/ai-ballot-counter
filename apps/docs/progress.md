@@ -75,6 +75,6 @@
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
 | 6.1 | Excel/CSV roster import | ✅ | `bd53e77` | [6.1.md](cycles/6.1.md) |
-| 6.2 | Word/PDF template import | ⬜ | — | — |
+| 6.2 | Word/PDF template import | ✅ | `<pending>` | [6.2.md](cycles/6.2.md) |
 | 6.3 | Image → VLM extraction | ⬜ | — | — |
 | 6.4 | Confirmation UI | ⬜ | — | — |

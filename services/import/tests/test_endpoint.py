@@ -150,3 +150,37 @@ class TestImportRosterDuplicates:
 
         # Candidates should include all rows (not dropped)
         assert len(data["candidates"]) == 4
+
+
+class TestImportTemplateEndpoint:
+    """Tests for POST /import/template endpoint (Cycle 6.2)."""
+
+    def test_post_import_template_docx_returns_categories(
+        self,
+        client: TestClient,
+        sample_template_docx_bytes: bytes,
+    ) -> None:
+        """POST multipart DOCX to /import/template should return 200 with categories."""
+        response = client.post(
+            "/import/template",
+            files={
+                "file": (
+                    "template.docx",
+                    sample_template_docx_bytes,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+
+        # Response must have categories key
+        assert "categories" in data
+        assert isinstance(data["categories"], list)
+        assert len(data["categories"]) > 0
+
+        # Each category should have required fields
+        for cat in data["categories"]:
+            assert "title" in cat
+            assert "required_group" in cat

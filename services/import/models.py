@@ -31,3 +31,20 @@ class RosterImportResult(BaseModel):
     candidates: list[ImportedCandidate]
     duplicates: list[Duplicate]
     errors: list[str]
+
+
+class ImportedCategory(BaseModel):
+    """A single category parsed from a template file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1)
+    required_group: str | None = None
+    row_number: int | None = None
+
+
+class TemplateImportResult(BaseModel):
+    """The full result returned by extract_categories_from_file and /import/template endpoint."""
+
+    categories: list[ImportedCategory]
+    errors: list[str] = Field(default_factory=list)

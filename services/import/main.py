@@ -6,7 +6,8 @@ from fastapi import FastAPI, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from extract import MissingNameColumnError, UnsupportedMimeError, extract_roster_from_file
-from models import RosterImportResult
+from models import RosterImportResult, TemplateImportResult
+from template import extract_categories_from_file
 
 _COMMIT_NOT_IMPLEMENTED_MESSAGE = (
     "Confirm/persist endpoint will be wired in a later cycle "
@@ -70,6 +71,21 @@ async def post_import_roster(
 
     data = await file.read()
     return extract_roster_from_file(
+        data,
+        mime=file.content_type or "",
+        filename=file.filename,
+    )
+
+
+@app.post("/import/template", response_model=None)
+async def post_import_template(file: UploadFile) -> TemplateImportResult:
+    """Parse an uploaded DOCX or PDF template file and return a categories preview.
+
+    Errors:
+      - UnsupportedMimeError → 415
+    """
+    data = await file.read()
+    return extract_categories_from_file(
         data,
         mime=file.content_type or "",
         filename=file.filename,
