@@ -21,37 +21,84 @@ namespace UNDI.Api.Matching;
 public static class RoutingService
 {
     /// <summary>
-    /// Routes a <see cref="MatchResult"/> to the cell status and optional rosak
-    /// reason using the Cycle 3.7 priority table. Priority order:
+    /// Routes a <see cref="MatchResult"/> + post-match <see cref="GroupCheck"/>
+    /// to the cell status and optional <see cref="RosakReason"/>. Merges the
+    /// Cycle 3.7 confidence-routing table with the Cycle 3.8 group-policy gate
+    /// into a single priority order:
     /// <list type="number">
     ///   <item>rosak == true → (Rosak, Illegible)</item>
     ///   <item>multiName == true → (Rosak, MultiName)</item>
+    ///   <item>groupCheck.Violated == true:
+    ///     <list type="bullet">
+    ///       <item><b>Strict</b> → (Rosak, GroupViolation). In practice this
+    ///         path only fires on empty-groups candidates that slipped through
+    ///         <see cref="GroupFilterService"/>'s pre-filter — the
+    ///         <c>candidate_eligible_for_category</c> rule admits empty-groups
+    ///         candidates unconditionally, so they reach the matcher and may
+    ///         match a written name in a category that requires a group.</item>
+    ///       <item><b>Permissive</b> → (NeedsReview, null). Candidates are not
+    ///         pre-filtered; the UI shows a violation badge and a reviewer
+    ///         resolves the cell.</item>
+    ///     </list>
+    ///   </item>
     ///   <item>match.Type == NoMatch → (Rosak, NoMatch)</item>
     ///   <item>match.Type == Ambiguous → (NeedsReview, null)</item>
     ///   <item>match.Confidence &gt;= options.AcceptConfidenceFloor → (Accepted, null)</item>
     ///   <item>else → (NeedsReview, null)</item>
     /// </list>
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="policy"/> is not a recognised
+    /// <see cref="GroupPolicy"/> value and the group check is violated.
+    /// </exception>
     public static (BallotCellStatus Status, RosakReason? Reason) Route(
-        MatchResult match, bool rosak, bool multiName, MatchingOptions options)
-        => (rosak, multiName, match.Type, match.Confidence) switch
+        MatchResult match,
+        GroupCheck groupCheck,
+        GroupPolicy policy,
+        bool rosak,
+        bool multiName,
+        MatchingOptions options)
+    {
+        if (rosak)
         {
-            (true, _, _, _)
-                => (BallotCellStatus.Rosak, RosakReason.Illegible),
+            return (BallotCellStatus.Rosak, RosakReason.Illegible);
+        }
 
-            (_, true, _, _)
-                => (BallotCellStatus.Rosak, RosakReason.MultiName),
+        if (multiName)
+        {
+            return (BallotCellStatus.Rosak, RosakReason.MultiName);
+        }
 
-            (_, _, MatchType.NoMatch, _)
+        if (groupCheck.Violated)
+        {
+            if (policy == GroupPolicy.Strict)
+            {
+                return (BallotCellStatus.Rosak, RosakReason.GroupViolation);
+            }
+
+            if (policy == GroupPolicy.Permissive)
+            {
+                return (BallotCellStatus.NeedsReview, null);
+            }
+
+            throw new ArgumentOutOfRangeException(
+                nameof(policy), policy, "Unrecognised GroupPolicy");
+        }
+
+        // No group violation — Cycle 3.7 confidence-routing table.
+        return (match.Type, match.Confidence) switch
+        {
+            (MatchType.NoMatch, _)
                 => (BallotCellStatus.Rosak, RosakReason.NoMatch),
 
-            (_, _, MatchType.Ambiguous, _)
+            (MatchType.Ambiguous, _)
                 => (BallotCellStatus.NeedsReview, null),
 
-            (_, _, _, decimal conf) when conf >= options.AcceptConfidenceFloor
+            (_, decimal conf) when conf >= options.AcceptConfidenceFloor
                 => (BallotCellStatus.Accepted, null),
 
             _
                 => (BallotCellStatus.NeedsReview, null),
         };
+    }
 }

@@ -26,9 +26,81 @@ public sealed class RoutingServiceTests
             MatchedName: matchType == MatchType.NoMatch ? null : "Stub",
             TopCandidates: Array.Empty<TopCandidate>());
 
-        var (status, reason) = RoutingService.Route(match, rosak, multiName, new MatchingOptions());
+        var (status, reason) = RoutingService.Route(
+            match, GroupCheck.Ok(), GroupPolicy.Strict, rosak, multiName, new MatchingOptions());
 
         status.Should().Be(expectedStatus);
         reason.Should().Be(expectedReason);
+    }
+
+    // ── Cycle 3.8 — group-violation routing ──────────────────────────────────
+
+    [Fact]
+    public void Route_GroupViolation_Permissive_NeedsReview()
+    {
+        // Permissive mode: OCR matched an SUV candidate in a Sedan category.
+        // GroupFilterService returned all candidates unfiltered → match found →
+        // group violation detected post-match → cell routes to NeedsReview.
+        var match = new MatchResult(
+            Type: MatchType.Exact,
+            Confidence: 0.95m,
+            CandidateId: Guid.NewGuid(),
+            MatchedName: "Candidate SUV",
+            TopCandidates: Array.Empty<TopCandidate>());
+
+        var groupCheck = GroupCheck.Violation(
+            requiredGroup: "Sedan",
+            candidateGroups: new[] { "SUV" });
+
+        var (status, reason) = RoutingService.Route(
+            match, groupCheck, GroupPolicy.Permissive, false, false, new MatchingOptions());
+
+        status.Should().Be(BallotCellStatus.NeedsReview);
+        reason.Should().BeNull();
+    }
+
+    [Fact]
+    public void Route_GroupViolation_Strict_Rosak()
+    {
+        // Strict mode: candidates are pre-filtered by GroupFilterService.
+        // This code path only fires for empty-groups candidates that slipped
+        // through the pre-filter (the eligibility rule admits them unconditionally).
+        var match = new MatchResult(
+            Type: MatchType.Exact,
+            Confidence: 0.95m,
+            CandidateId: Guid.NewGuid(),
+            MatchedName: "Candidate Empty",
+            TopCandidates: Array.Empty<TopCandidate>());
+
+        var groupCheck = GroupCheck.Violation(
+            requiredGroup: "Sedan",
+            candidateGroups: Array.Empty<string>());
+
+        var (status, reason) = RoutingService.Route(
+            match, groupCheck, GroupPolicy.Strict, false, false, new MatchingOptions());
+
+        status.Should().Be(BallotCellStatus.Rosak);
+        reason.Should().Be(RosakReason.GroupViolation);
+    }
+
+    [Fact]
+    public void Route_NoGroupViolation_HappyPath_Pin()
+    {
+        // Regression pin: when GroupCheck is Ok(), the Cycle 3.7 AcceptConfidenceFloor
+        // path must be unaffected regardless of which GroupPolicy is passed.
+        var match = new MatchResult(
+            Type: MatchType.Exact,
+            Confidence: 0.90m,
+            CandidateId: Guid.NewGuid(),
+            MatchedName: "Candidate OK",
+            TopCandidates: Array.Empty<TopCandidate>());
+
+        var groupCheck = GroupCheck.Ok();
+
+        var (status, reason) = RoutingService.Route(
+            match, groupCheck, GroupPolicy.Strict, false, false, new MatchingOptions());
+
+        status.Should().Be(BallotCellStatus.Accepted);
+        reason.Should().BeNull();
     }
 }
