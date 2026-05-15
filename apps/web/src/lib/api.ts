@@ -96,3 +96,228 @@ export async function createElection(input: {
     }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Ballot upload types + functions (Cycle 4.4)
+// ---------------------------------------------------------------------------
+
+export interface UploadBallotResponse {
+  ballot_id: string;
+}
+
+export interface BallotStatusResponse {
+  ballot_id: string;
+  election_id: string;
+  status: 'Queued' | 'Processing' | 'Done' | 'Error';
+  image_url: string;
+  created_at: string;
+  updated_at: string;
+  cells: Array<{
+    id: string;
+    ballot_id: string;
+    category_id: string;
+    raw_ocr_text: string | null;
+    suggested_candidate_id: string | null;
+    confidence: number | null;
+    status: string;
+    rosak_reason: string | null;
+    override_candidate_id: string | null;
+  }>;
+}
+
+/**
+ * POST /api/elections/{electionId}/ballots — multipart upload.
+ * Cannot use apiFetch: that helper sets Content-Type: application/json for any
+ * request with a body, which breaks multipart boundary negotiation. This
+ * function inlines the same Supabase access-token retrieval and uses raw fetch
+ * so the browser sets the correct multipart/form-data boundary automatically.
+ *
+ * Pass `signal` to abort the in-flight request on unmount (see useBallotUpload).
+ */
+export async function uploadBallot(
+  electionId: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<UploadBallotResponse> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const form = new FormData();
+  // Server contract: field name must be 'image'.
+  form.append('image', file);
+
+  const headers: Record<string, string> = session?.access_token
+    ? { Authorization: `Bearer ${session.access_token}` }
+    : {};
+
+  const response = await fetch(
+    `${API_BASE}/api/elections/${electionId}/ballots`,
+    { method: 'POST', body: form, headers, signal },
+  );
+
+  if (!response.ok) {
+    const problemDetails = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      problemDetails,
+      (problemDetails as { title?: string } | null)?.title ??
+        `API error ${response.status}`,
+    );
+  }
+
+  return response.json() as Promise<UploadBallotResponse>;
+}
+
+/** GET /api/ballots/{ballotId} — poll for status. */
+export async function getBallotStatus(
+  ballotId: string,
+): Promise<BallotStatusResponse> {
+  return apiFetch<BallotStatusResponse>(`/api/ballots/${ballotId}`);
+}
+
+// ---------------------------------------------------------------------------
+// Import / smart-onboarding types + functions (Cycle 6.4)
+// ---------------------------------------------------------------------------
+
+const IMPORT_BASE = process.env.NEXT_PUBLIC_IMPORT_URL ?? 'http://localhost:8001';
+
+export interface CategoryImportResult {
+  categories: { title: string; required_group: string | null }[];
+  partial?: boolean;
+  errors: string[];
+}
+
+export interface BulkCategoryItem {
+  title: string;
+  required_group: string | null;
+  display_order: number;
+  required: boolean;
+}
+
+export interface BulkCreateCategoriesResponse {
+  category_ids: string[];
+}
+
+export interface BulkErrorItem {
+  index: number;
+  field: string;
+  message: string;
+}
+
+export interface BulkValidationProblemDetails {
+  title?: string;
+  status?: number;
+  errors: BulkErrorItem[];
+}
+
+/**
+ * Multipart wrapper for the Python import service. Attaches the Supabase JWT
+ * as `Authorization: Bearer <token>`. Does NOT set Content-Type — the browser
+ * sets the multipart/form-data boundary automatically when the body is FormData.
+ */
+async function importFetch<T>(path: string, body: FormData): Promise<T> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = session?.access_token
+    ? { Authorization: `Bearer ${session.access_token}` }
+    : {};
+
+  const response = await fetch(`${IMPORT_BASE}${path}`, {
+    method: 'POST',
+    body,
+    headers,
+  });
+
+  if (!response.ok) {
+    const problemDetails = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      problemDetails,
+      (problemDetails as { title?: string } | null)?.title ??
+        `Import API error ${response.status}`,
+    );
+  }
+
+  return response.json() as Promise<T>;
+}
+
+/** POST /import/image-template — extract categories from a JPEG/PNG ballot image. */
+export async function extractCategoriesFromImage(
+  file: File,
+): Promise<CategoryImportResult> {
+  const form = new FormData();
+  form.append('file', file);
+  return importFetch<CategoryImportResult>('/import/image-template', form);
+}
+
+/** POST /import/template — extract categories from a DOCX/PDF template file. */
+export async function extractCategoriesFromTemplate(
+  file: File,
+): Promise<CategoryImportResult> {
+  const form = new FormData();
+  form.append('file', file);
+  return importFetch<CategoryImportResult>('/import/template', form);
+}
+
+/**
+ * POST /api/elections/{electionId}/categories/bulk
+ * All-or-nothing batch create. Returns 201 + category_ids on success.
+ * Throws ApiError (status 422) with BulkValidationProblemDetails on failure.
+ */
+export async function bulkCreateCategories(
+  electionId: string,
+  categories: BulkCategoryItem[],
+): Promise<BulkCreateCategoriesResponse> {
+  return apiFetch<BulkCreateCategoriesResponse>(
+    `/api/elections/${electionId}/categories/bulk`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ categories }),
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Candidate types + functions (Cycle 4.3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Single-candidate row shape. Returned by GET list endpoint and POST create
+ * (3.10 architect-locked snake_case wire format; 4.3 backend extension).
+ */
+export interface CandidateResponse {
+  candidate_id: string;
+  full_name: string;
+  groups: string[];
+  aliases: string[];
+}
+
+/** GET /api/elections/{id}/candidates → CandidateResponse[] (sorted by full_name). */
+export async function listCandidates(electionId: string): Promise<CandidateResponse[]> {
+  return apiFetch<CandidateResponse[]>(`/api/elections/${electionId}/candidates`);
+}
+
+/** POST /api/elections/{id}/candidates → CandidateResponse (full row, for cache seeding). */
+export async function createCandidate(
+  electionId: string,
+  input: { fullName: string; groups: string[]; aliases: string[] },
+): Promise<CandidateResponse> {
+  return apiFetch<CandidateResponse>(`/api/elections/${electionId}/candidates`, {
+    method: 'POST',
+    body: JSON.stringify({
+      full_name: input.fullName,
+      groups: input.groups,
+      aliases: input.aliases,
+    }),
+  });
+}
+
+/** DELETE /api/candidates/{id} → 204. */
+export async function deleteCandidate(candidateId: string): Promise<void> {
+  await apiFetch<void>(`/api/candidates/${candidateId}`, { method: 'DELETE' });
+}

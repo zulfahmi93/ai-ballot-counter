@@ -60,7 +60,7 @@
 | 4.1 | Auth | ✅ | `5a1b322` | [4.1.md](cycles/4.1.md) |
 | 4.2 | Election setup | ✅ | `b49120b` | [4.2.md](cycles/4.2.md) |
 | 4.3 | Candidate management | ⬜ | — | — |
-| 4.4 | Ballot upload | ⬜ | — | — |
+| 4.4 | Ballot upload | ✅ | — | [4.4.md](cycles/4.4.md) |
 | 4.5 | Review queue | ⬜ | — | — |
 | 4.6 | Tally dashboard | ⬜ | — | — |
 
