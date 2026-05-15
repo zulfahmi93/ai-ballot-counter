@@ -24,13 +24,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\..\..\supabase\migrations\001_init.sql"
-             CopyToOutputDirectory="PreserveNewest"
-             Link="migrations\001_init.sql" />
+    <Content Include="..\..\..\supabase\migrations\001_init.sql" CopyToOutputDirectory="PreserveNewest" Link="migrations\001_init.sql" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- Make PostgresFixture + PostgresCollection visible project-wide (Cycle 3.9) -->
+    <Using Include="UNDI.Api.Tests.Persistence" />
   </ItemGroup>
 
 </Project>

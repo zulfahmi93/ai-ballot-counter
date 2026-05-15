@@ -635,4 +635,66 @@ public sealed class MatcherTests
         result.Confidence.Should().Be(0.83m);
         result.CandidateId.Should().Be(khalid.Id);
     }
+
+    // -------------------------------------------------------------------------
+    // Cycle 3.9 — RosterIndex precompute spy
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Cycle 3.9 pinning: RosterIndex.Build() must precompute normalized names and
+    /// phonetic codes for all candidates so that Match() does NOT re-normalize on
+    /// every candidate scan (Fuzzy fallback must be efficient).
+    ///
+    /// Verify that IndexedCandidate entries are materialized with:
+    ///   - NormalizedFullName (Normalizer.Prepare(FullName))
+    ///   - NormalizedAliases (Normalizer.Prepare(alias) for each)
+    ///   - FullNamePrimary and AliasPrimaries (Double Metaphone primary codes)
+    ///
+    /// Test: 2 candidates (Alice + 1 alias, Bob + 1 alias) → 2 IndexedCandidate entries
+    /// with all precomputed fields populated and matching expected values.
+    /// </summary>
+    [Fact]
+    public void RosterIndex_Build_PrecomputesNormalizedNamesAndDmCodes()
+    {
+        // Arrange
+        var alice = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Alice Smith",
+            Aliases = ["Ali"],
+            Groups = [],
+        };
+        var bob = new Candidate
+        {
+            Id = Guid.NewGuid(),
+            ElectionId = Guid.NewGuid(),
+            FullName = "Bob Johnson",
+            Aliases = ["bobby"],
+            Groups = [],
+        };
+
+        // Act
+        var index = RosterIndex.Build(new[] { alice, bob });
+
+        // Assert
+        var indexed = index.IndexedCandidates;
+        indexed.Should().HaveCount(2);
+
+        // Alice entry (position 0, source order)
+        indexed[0].Source.Should().Be(alice);
+        indexed[0].NormalizedFullName.Should().Be(Normalizer.Prepare("Alice Smith"));
+        indexed[0].NormalizedAliases.Should().ContainSingle().Which
+            .Should().Be(Normalizer.Prepare("Ali"));
+        indexed[0].FullNamePrimary.Should().NotBeNullOrEmpty();
+        indexed[0].AliasPrimaries.Should().ContainSingle().Which.Should().NotBeNullOrEmpty();
+
+        // Bob entry (position 1, source order)
+        indexed[1].Source.Should().Be(bob);
+        indexed[1].NormalizedFullName.Should().Be(Normalizer.Prepare("Bob Johnson"));
+        indexed[1].NormalizedAliases.Should().ContainSingle().Which
+            .Should().Be(Normalizer.Prepare("bobby"));
+        indexed[1].FullNamePrimary.Should().NotBeNullOrEmpty();
+        indexed[1].AliasPrimaries.Should().ContainSingle().Which.Should().NotBeNullOrEmpty();
+    }
 }

@@ -96,13 +96,13 @@ internal sealed class Matcher : IMatcher
         var inputPrimary = SafePrimary(dmEncoder, key);
         var ratioGateThreshold = (int)Math.Round(_options.FuzzyThreshold * 100m);
 
-        var scored = new List<CandidateScore>(index.Candidates.Count);
+        var scored = new List<CandidateScore>(index.IndexedCandidates.Count);
         var sourceOrder = 0;
-        foreach (var candidate in index.Candidates)
+        foreach (var indexed in index.IndexedCandidates)
         {
-            var (ratio, leven) = ScoreFuzzy(key, candidate);
+            var (ratio, leven) = ScoreFuzzy(key, indexed);
             var phoneticHit = !string.IsNullOrEmpty(inputPrimary)
-                && PhoneticMatches(dmEncoder, inputPrimary, candidate);
+                && PhoneticMatches(inputPrimary, indexed);
 
             var fuzzyGateMet = ratio >= ratioGateThreshold || leven <= _options.LevenshteinMax;
 
@@ -121,7 +121,7 @@ internal sealed class Matcher : IMatcher
                 : phoneticComposite;
 
             scored.Add(new CandidateScore(
-                Candidate: candidate,
+                Candidate: indexed.Source,
                 SourceOrder: sourceOrder++,
                 FuzzyRatio: ratio,
                 LevenDist: leven,
@@ -229,21 +229,21 @@ internal sealed class Matcher : IMatcher
 
     /// <summary>
     /// Computes the best (TokenSetRatio, Levenshtein) pair for
-    /// <paramref name="candidate"/> against the normalized input <paramref name="key"/>.
+    /// <paramref name="indexed"/> against the normalized input <paramref name="key"/>.
+    /// Uses precomputed <see cref="IndexedCandidate.NormalizedFullName"/> and
+    /// <see cref="IndexedCandidate.NormalizedAliases"/> — no per-call Normalizer.Prepare.
     /// "Best" = highest ratio across full name + each alias; tied ratios
     /// broken by smallest Levenshtein distance. The Levenshtein returned is
     /// the minimum across all names (independent of which yielded the ratio)
     /// because the gates are evaluated independently.
     /// </summary>
-    private static (int Ratio, int LevenDist) ScoreFuzzy(string key, Candidate candidate)
+    private static (int Ratio, int LevenDist) ScoreFuzzy(string key, IndexedCandidate indexed)
     {
-        var fullNameNorm = Normalizer.Prepare(candidate.FullName);
-        var bestRatio = Fuzz.TokenSetRatio(key, fullNameNorm);
-        var bestLeven = Levenshtein.EditDistance(key, fullNameNorm);
+        var bestRatio = Fuzz.TokenSetRatio(key, indexed.NormalizedFullName);
+        var bestLeven = Levenshtein.EditDistance(key, indexed.NormalizedFullName);
 
-        foreach (var alias in candidate.Aliases)
+        foreach (var aliasNorm in indexed.NormalizedAliases)
         {
-            var aliasNorm = Normalizer.Prepare(alias);
             var aliasRatio = Fuzz.TokenSetRatio(key, aliasNorm);
             if (aliasRatio > bestRatio)
             {
@@ -274,25 +274,22 @@ internal sealed class Matcher : IMatcher
         decimal Composite);
 
     /// <summary>
-    /// Returns <c>true</c> when <paramref name="candidate"/>'s normalized full
-    /// name or any normalized alias produces a Double Metaphone primary code
-    /// equal to <paramref name="inputPrimary"/>. Empty per-candidate codes are
-    /// rejected — see <see cref="SafePrimary"/> for the rationale.
+    /// Returns <c>true</c> when <paramref name="indexed"/>'s precomputed
+    /// Double Metaphone primary codes match <paramref name="inputPrimary"/>.
+    /// Uses <see cref="IndexedCandidate.FullNamePrimary"/> and
+    /// <see cref="IndexedCandidate.AliasPrimaries"/> directly — no per-call
+    /// encoder or Normalizer.Prepare calls. Empty codes are rejected.
     /// </summary>
-    private static bool PhoneticMatches(DoubleMetaphone encoder, string inputPrimary, Candidate candidate)
+    private static bool PhoneticMatches(string inputPrimary, IndexedCandidate indexed)
     {
-        var fullNameNorm = Normalizer.Prepare(candidate.FullName);
-        var fullNamePrimary = SafePrimary(encoder, fullNameNorm);
-        if (!string.IsNullOrEmpty(fullNamePrimary)
-            && string.Equals(inputPrimary, fullNamePrimary, StringComparison.Ordinal))
+        if (!string.IsNullOrEmpty(indexed.FullNamePrimary)
+            && string.Equals(inputPrimary, indexed.FullNamePrimary, StringComparison.Ordinal))
         {
             return true;
         }
 
-        foreach (var alias in candidate.Aliases)
+        foreach (var aliasPrimary in indexed.AliasPrimaries)
         {
-            var aliasNorm = Normalizer.Prepare(alias);
-            var aliasPrimary = SafePrimary(encoder, aliasNorm);
             if (!string.IsNullOrEmpty(aliasPrimary)
                 && string.Equals(inputPrimary, aliasPrimary, StringComparison.Ordinal))
             {
