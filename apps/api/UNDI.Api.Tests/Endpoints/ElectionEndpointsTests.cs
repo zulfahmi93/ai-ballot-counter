@@ -126,4 +126,75 @@ public sealed class ElectionEndpointsTests : IAsyncLifetime
         // Expect: { "type": "...", "errors": [...] }
         json.RootElement.TryGetProperty("errors", out var errors).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task ListCandidates_Returns200_WithFullPayload()
+    {
+        // Arrange
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "test-token");
+
+        await using var ctx = _factory.CreateDbContext();
+        var seed = await SeedHelper.SeedElection(ctx, 0, 3);
+
+        // Act
+        var response = await client.GetAsync(
+            $"/api/elections/{seed.ElectionId}/candidates");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+
+        json.RootElement.GetArrayLength().Should().Be(3);
+
+        // Each row carries id + full_name + groups + aliases (snake_case)
+        var first = json.RootElement[0];
+        first.TryGetProperty("candidate_id", out _).Should().BeTrue();
+        first.TryGetProperty("full_name", out var fullName).Should().BeTrue();
+        fullName.GetString().Should().StartWith("Candidate ");
+        first.TryGetProperty("groups", out var groups).Should().BeTrue();
+        groups.ValueKind.Should().Be(JsonValueKind.Array);
+        first.TryGetProperty("aliases", out var aliases).Should().BeTrue();
+        aliases.ValueKind.Should().Be(JsonValueKind.Array);
+        aliases.GetArrayLength().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task CreateCandidate_Returns201_WithFullPayload()
+    {
+        // Arrange
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "test-token");
+
+        await using var ctx = _factory.CreateDbContext();
+        var seed = await SeedHelper.SeedElection(ctx, 0, 0);
+
+        var request = new
+        {
+            full_name = "Aiman bin Razak",
+            groups = new[] { "M" },
+            aliases = new[] { "Aiman" },
+        };
+
+        // Act
+        var response = await client.PostAsJsonAsync(
+            $"/api/elections/{seed.ElectionId}/candidates",
+            request);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+
+        json.RootElement.TryGetProperty("candidate_id", out _).Should().BeTrue();
+        json.RootElement.TryGetProperty("full_name", out var fullName).Should().BeTrue();
+        fullName.GetString().Should().Be("Aiman bin Razak");
+        json.RootElement.TryGetProperty("groups", out var groups).Should().BeTrue();
+        groups[0].GetString().Should().Be("M");
+        json.RootElement.TryGetProperty("aliases", out var aliases).Should().BeTrue();
+        aliases[0].GetString().Should().Be("Aiman");
+    }
 }

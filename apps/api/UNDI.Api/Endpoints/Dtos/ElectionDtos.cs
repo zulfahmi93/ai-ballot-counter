@@ -39,5 +39,15 @@ public record BulkCreateCategoriesResponse(List<Guid> CategoryIds);
 /// <summary>Request body for POST /api/elections/{id}/candidates.</summary>
 public record CreateCandidateRequest(string FullName, string[]? Groups, string[]? Aliases);
 
-/// <summary>Response for POST /api/elections/{id}/candidates.</summary>
-public record CreateCandidateResponse(Guid CandidateId);
+/// <summary>
+/// Response shape for a single candidate.
+/// Returned by GET /api/elections/{id}/candidates (as array) and
+/// POST /api/elections/{id}/candidates (single, on 201). Phase 4.3 frontend
+/// seeds its TanStack Query cache from these payloads, so the create response
+/// must carry the full row, not just the id.
+/// </summary>
+public record CandidateResponse(
+    Guid CandidateId,
+    string FullName,
+    string[] Groups,
+    string[] Aliases);

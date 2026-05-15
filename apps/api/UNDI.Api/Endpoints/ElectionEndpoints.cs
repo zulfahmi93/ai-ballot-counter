@@ -11,6 +11,7 @@ namespace UNDI.Api.Endpoints;
 /// POST /api/elections
 /// GET  /api/elections/{id}
 /// POST /api/elections/{id}/categories/bulk
+/// GET  /api/elections/{id}/candidates
 /// POST /api/elections/{id}/candidates
 /// DELETE /api/candidates/{id}
 /// </summary>
@@ -43,11 +44,18 @@ public static class ElectionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity);
 
+        // GET /api/elections/{id}/candidates
+        group.MapGet("/elections/{id:guid}/candidates", ListCandidates)
+            .WithName("ListCandidates")
+            .WithSummary("List all candidates in an election")
+            .Produces<List<CandidateResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         // POST /api/elections/{id}/candidates
         group.MapPost("/elections/{id:guid}/candidates", CreateCandidate)
             .WithName("CreateCandidate")
             .WithSummary("Add a candidate to an election")
-            .Produces<CreateCandidateResponse>(StatusCodes.Status201Created)
+            .Produces<CandidateResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem(StatusCodes.Status422UnprocessableEntity);
 
@@ -259,6 +267,28 @@ public static class ElectionEndpoints
             new BulkCreateCategoriesResponse(createdIds));
     }
 
+    private static async Task<IResult> ListCandidates(
+        Guid id,
+        ApplicationDbContext db,
+        CancellationToken ct)
+    {
+        var election = await db.Elections.FindAsync([id], ct);
+        if (election is null)
+        {
+            return Results.Problem(
+                detail: $"Election {id} not found.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var candidates = await db.Candidates
+            .Where(c => c.ElectionId == id)
+            .OrderBy(c => c.FullName)
+            .Select(c => new CandidateResponse(c.Id, c.FullName, c.Groups, c.Aliases))
+            .ToListAsync(ct);
+
+        return Results.Ok(candidates);
+    }
+
     private static async Task<IResult> CreateCandidate(
         Guid id,
         [FromBody] CreateCandidateRequest request,
@@ -296,7 +326,7 @@ public static class ElectionEndpoints
 
         return Results.Created(
             $"/api/candidates/{candidate.Id}",
-            new CreateCandidateResponse(candidate.Id));
+            new CandidateResponse(candidate.Id, candidate.FullName, candidate.Groups, candidate.Aliases));
     }
 
     private static async Task<IResult> DeleteCandidate(

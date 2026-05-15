@@ -75,6 +75,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     );
   }
 
+  // 204 No Content — currently used by deleteCandidate (DELETE /api/candidates/{id}).
+  // response.json() would throw "Unexpected end of JSON input" on an empty body.
+  if (response.status === 204) return undefined as unknown as T;
   return response.json() as Promise<T>;
 }
 
