@@ -1,22 +1,49 @@
+using System.Text.Json;
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using UNDI.Api.Endpoints;
 using UNDI.Api.Matching;
 using UNDI.Api.Ocr;
 using UNDI.Api.Persistence;
 using UNDI.Api.Processing;
 using UNDI.Api.Processing.Telemetry;
+using UNDI.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
 builder.Services.AddOpenApi();
 
+// System-wide snake_case JSON (architect §2)
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+});
+
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(o =>
+{
+    o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+});
+
+builder.Services.AddProblemDetails();
+
+// Connection string is validated lazily inside the lambda (not at Build()).
+// The test fixture removes this registration via ConfigureWebHost before any DbContext
+// is resolved, so the lambda — and therefore the throw — never runs in tests.
 builder.Services.AddDbContext<ApplicationDbContext>(opts =>
-    opts.UseNpgsql(
-        builder.Configuration.GetConnectionString("Default")
-        ?? builder.Configuration["DATABASE_URL"]
-        ?? throw new InvalidOperationException("DATABASE_URL not configured")));
+{
+    var cs = builder.Configuration.GetConnectionString("Default")
+        ?? builder.Configuration["DATABASE_URL"];
+    if (string.IsNullOrWhiteSpace(cs))
+    {
+        throw new InvalidOperationException(
+            "DATABASE_URL (or ConnectionStrings:Default) is required. " +
+            "Set the environment variable or add a ConnectionStrings section to appsettings.");
+    }
+    opts.UseNpgsql(cs);
+});
 
 builder.Services.Configure<MatchingOptions>(
     builder.Configuration.GetSection(MatchingOptions.SectionName));
@@ -34,6 +61,9 @@ builder.Services.AddHttpClient<IOcrClient, OcrClient>((sp, c) =>
     c.Timeout = opts.Timeout;
 }).AddOcrResilienceHandler();
 
+// Supabase Storage named client (architect §11)
+builder.Services.AddHttpClient("SupabaseStorage");
+
 // Cycle 3.9 — Job queue + processor
 builder.Services.AddSingleton(Channel.CreateBounded<BallotJob>(new BoundedChannelOptions(256)
 {
@@ -48,6 +78,28 @@ builder.Services.AddSingleton<BallotProcessingMetrics>();
 builder.Services.AddScoped<IBallotProcessingService, BallotProcessingService>();
 builder.Services.AddHostedService<BallotProcessor>();
 
+// Cycle 3.10 — application services (architect §9)
+builder.Services.AddScoped<IBallotService, BallotService>();
+builder.Services.AddScoped<ITallyService, TallyService>();
+
+// JwtBearer auth — default scheme for production (architect §5)
+var supabaseUrl = builder.Configuration["SUPABASE_URL"] ?? builder.Configuration["Supabase:Url"] ?? string.Empty;
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(opts =>
+    {
+        if (!string.IsNullOrEmpty(supabaseUrl))
+        {
+            opts.Authority = $"{supabaseUrl}/auth/v1";
+            opts.Audience = "authenticated";
+            opts.MetadataAddress = $"{supabaseUrl}/auth/v1/.well-known/openid-configuration";
+            opts.RequireHttpsMetadata = false;
+        }
+    });
+
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -55,6 +107,18 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-app.Run();
+// Register all endpoint groups (architect §1)
+app.MapElectionEndpoints();
+app.MapBallotEndpoints();
+app.MapCellEndpoints();
+app.MapReviewEndpoints();
+app.MapTallyEndpoints();
+
+await app.RunAsync();
+
+public partial class Program { }

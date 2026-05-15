@@ -9,7 +9,7 @@
 | 0 | Repo scaffold | ✅ Done |
 | 1 | Supabase schema + seed | 🟨 In progress |
 | 2 | Python OCR service | ⬜ Not started |
-| 3 | .NET API | ⬜ Not started |
+| 3 | .NET API | ✅ Done |
 | 4 | Next.js frontend | 🟨 In progress |
 | 5 | Docker + deploy | ⬜ Not started |
 | 6 | Smart onboarding import | ⬜ Not started |
@@ -51,7 +51,7 @@
 | 3.7 | Confidence routing | ✅ | `99f9cac` | [3.7.md](cycles/3.7.md) |
 | 3.8 | Group violation routing | ✅ | `6dc777f` | [3.8.md](cycles/3.8.md) |
 | 3.9 | Job queue + ballot processor | ✅ | `3aa2dae` | [3.9.md](cycles/3.9.md) |
-| 3.10 | REST endpoints | ⬜ | — | — |
+| 3.10 | REST endpoints | ✅ | `<pending>` | [3.10.md](cycles/3.10.md) |
 
 ## Phase 4
 
