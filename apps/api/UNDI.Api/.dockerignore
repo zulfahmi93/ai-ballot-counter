@@ -1,0 +1,13 @@
+bin/
+obj/
+*.user
+appsettings.Development.json
+.git/
+.DS_Store
+*.md
+tests/
+node_modules/
+__pycache__/
+.env
+.env.*
+Dockerfile

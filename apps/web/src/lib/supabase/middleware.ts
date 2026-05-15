@@ -1,4 +1,4 @@
-import { createServerClient } from '@supabase/ssr';
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
 import { safeNext } from '@/lib/safe-redirect';
 
@@ -23,7 +23,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
-        setAll: (cookieList) => {
+        setAll: (cookieList: { name: string; value: string; options: CookieOptions }[]) => {
           cookieList.forEach(({ name, value, options }) => {
             request.cookies.set(name, value);
             response.cookies.set(name, value, options);

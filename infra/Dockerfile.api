@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1.7
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY UNDI.Api.csproj ./
+RUN dotnet restore
+COPY . .
+RUN dotnet publish -c Release --no-restore -o /app/publish \
+    -p:PublishReadyToRun=false \
+    -p:PublishTrimmed=false \
+    -p:PublishSingleFile=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /app && chown app:app /app
+WORKDIR /app
+COPY --from=build --chown=app:app /app/publish ./
+USER app
+EXPOSE 5000
+ENV ASPNETCORE_URLS=http://0.0.0.0:5000
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=15s \
+  CMD curl -fsS http://localhost:5000/health || exit 1
+ENTRYPOINT ["dotnet", "UNDI.Api.dll"]

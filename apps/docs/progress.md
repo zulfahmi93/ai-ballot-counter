@@ -68,7 +68,8 @@
 
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
-| — | Docker + deploy | ⬜ | — | — |
+| 5-prep | Dockerfile drafts (api/ocr/import/web) | ✅ | `<hash-pending>` | [5-prep.md](cycles/5-prep.md) |
+| — | Docker + deploy (compose prod + Caddy + Hetzner) | ⬜ | — | — |
 
 ## Phase 6
 
