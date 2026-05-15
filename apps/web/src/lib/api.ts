@@ -324,3 +324,62 @@ export async function createCandidate(
 export async function deleteCandidate(candidateId: string): Promise<void> {
   await apiFetch<void>(`/api/candidates/${candidateId}`, { method: 'DELETE' });
 }
+
+// ---------------------------------------------------------------------------
+// Tally types + functions (Cycle 4.6)
+// ---------------------------------------------------------------------------
+
+export interface TallyCategoryItem {
+  category_id: string;
+  category_title: string;
+  candidates: { candidate_id: string; full_name: string; votes: number }[];
+}
+
+/** GET /api/elections/{electionId}/tally → TallyCategoryItem[] */
+export async function getTally(electionId: string): Promise<TallyCategoryItem[]> {
+  return apiFetch<TallyCategoryItem[]>(`/api/elections/${electionId}/tally`);
+}
+
+/**
+ * GET /api/elections/{electionId}/export — downloads the CSV tally.
+ *
+ * Cannot use apiFetch: the helper calls response.json(), which consumes and
+ * discards the CSV body. The blob-URL anchor-download flow requires the raw
+ * Response object, so we inline the same Supabase access-token retrieval and
+ * call response.blob() directly — matching the pattern used by uploadBallot.
+ */
+export async function exportCsv(electionId: string): Promise<void> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const headers: Record<string, string> = session?.access_token
+    ? { Authorization: `Bearer ${session.access_token}` }
+    : {};
+
+  const response = await fetch(
+    `${API_BASE}/api/elections/${electionId}/export`,
+    { headers },
+  );
+
+  if (!response.ok) {
+    const problemDetails = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      problemDetails,
+      (problemDetails as { title?: string } | null)?.title ??
+        `API error ${response.status}`,
+    );
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tally-${electionId}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

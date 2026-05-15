@@ -62,7 +62,7 @@
 | 4.3 | Candidate management | ✅ | `c6af6e4` | [4.3.md](cycles/4.3.md) |
 | 4.4 | Ballot upload | ✅ | `ccb21f1` | [4.4.md](cycles/4.4.md) |
 | 4.5 | Review queue | ⬜ | — | — |
-| 4.6 | Tally dashboard | ⬜ | — | — |
+| 4.6 | Tally dashboard | ✅ | _pending_ | [4.6.md](cycles/4.6.md) |
 
 ## Phase 5
 
