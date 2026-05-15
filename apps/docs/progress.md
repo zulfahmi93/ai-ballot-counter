@@ -50,7 +50,7 @@
 | 3.6 | Group eligibility pre-filter | ✅ | `5d78279` | [3.6.md](cycles/3.6.md) |
 | 3.7 | Confidence routing | ✅ | `99f9cac` | [3.7.md](cycles/3.7.md) |
 | 3.8 | Group violation routing | ✅ | `6dc777f` | [3.8.md](cycles/3.8.md) |
-| 3.9 | Job queue + ballot processor | ✅ | `<hash-pending>` | [3.9.md](cycles/3.9.md) |
+| 3.9 | Job queue + ballot processor | ✅ | `3aa2dae` | [3.9.md](cycles/3.9.md) |
 | 3.10 | REST endpoints | ⬜ | — | — |
 
 ## Phase 4
