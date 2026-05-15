@@ -51,7 +51,7 @@
 | 3.7 | Confidence routing | ✅ | `99f9cac` | [3.7.md](cycles/3.7.md) |
 | 3.8 | Group violation routing | ✅ | `6dc777f` | [3.8.md](cycles/3.8.md) |
 | 3.9 | Job queue + ballot processor | ✅ | `3aa2dae` | [3.9.md](cycles/3.9.md) |
-| 3.10 | REST endpoints | ✅ | `<pending>` | [3.10.md](cycles/3.10.md) |
+| 3.10 | REST endpoints | ✅ | `34a6154` | [3.10.md](cycles/3.10.md) |
 
 ## Phase 4
 
