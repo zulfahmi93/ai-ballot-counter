@@ -383,3 +383,77 @@ export async function exportCsv(electionId: string): Promise<void> {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+// ---------------------------------------------------------------------------
+// Review queue types + functions (Cycle 4.5)
+// ---------------------------------------------------------------------------
+
+/** One suggestion shown to the reviewer. Snake-case per 3.10 wire format. */
+export interface ReviewCandidateSuggestion {
+  candidate_id: string;
+  full_name: string;
+  score: number;
+}
+
+/** One NeedsReview cell row from GET /api/elections/{id}/review. */
+export interface ReviewCellItem {
+  cell_id: string;
+  ballot_id: string;
+  category_id: string;
+  category_title: string;
+  raw_ocr_text: string | null;
+  suggested_candidate_id: string | null;
+  confidence: number | null;
+  status: string;
+  updated_at: string;
+  top_candidates: ReviewCandidateSuggestion[];
+}
+
+/** Paginated response from GET /api/elections/{id}/review. */
+export interface ReviewQueueResponse {
+  items: ReviewCellItem[];
+  next_cursor: string | null;
+  limit: number;
+}
+
+/** Action values accepted by PATCH /api/cells/{id}. */
+export type PatchCellAction = 'review_accept' | 'override' | 'accept';
+
+/**
+ * GET /api/elections/{electionId}/review — paginated NeedsReview cells.
+ * Pass cursor for subsequent pages; limit defaults to 50.
+ */
+export async function getReviewQueue(
+  electionId: string,
+  cursor?: string | null,
+  limit = 50,
+): Promise<ReviewQueueResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) params.set('cursor', cursor);
+  return apiFetch<ReviewQueueResponse>(
+    `/api/elections/${electionId}/review?${params}`,
+  );
+}
+
+/**
+ * PATCH /api/cells/{cellId} — accept or override a cell.
+ * Returns void (204 No Content).
+ */
+export async function patchCell(
+  cellId: string,
+  body: { action: PatchCellAction; candidate_id?: string },
+): Promise<void> {
+  const wire: Record<string, unknown> = { action: body.action };
+  if (body.candidate_id !== undefined) wire.candidate_id = body.candidate_id;
+  await apiFetch<void>(`/api/cells/${cellId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(wire),
+  });
+}
+
+/**
+ * GET /api/ballots/{ballotId} — alias of getBallotStatus.
+ * Surfaced as `getBallot` so the review queue hook can import it
+ * by a domain-aligned name while re-using the 4.4 implementation.
+ */
+export const getBallot = getBallotStatus;
