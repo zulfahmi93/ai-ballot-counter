@@ -206,4 +206,44 @@ describe('CandidateTable', () => {
     // Assert row is still absent
     expect(() => screen.getByText('Eve Martinez')).toThrow();
   });
+
+  test('DeleteCandidate failure renders role=alert banner with API title', async () => {
+    const candidates = [
+      {
+        candidate_id: 'cand-1',
+        full_name: 'Frank Miller',
+        groups: [],
+        aliases: [],
+      },
+    ];
+
+    const apiModule = await import('@/lib/api');
+    vi.mocked(apiModule.listCandidates).mockResolvedValue(candidates);
+
+    const ApiError = apiModule.ApiError;
+    vi.mocked(apiModule.deleteCandidate).mockRejectedValue(
+      new ApiError(
+        409,
+        { title: 'Candidate is referenced by ballots' },
+        'Candidate is referenced by ballots',
+      ),
+    );
+
+    renderWithClient(<CandidateTable electionId={electionId} />);
+
+    await screen.findByText('Frank Miller');
+
+    await userEvent.click(screen.getByRole('button', { name: /delete/i }));
+    const confirmButton = screen.queryByRole('button', { name: /confirm/i });
+    if (confirmButton) {
+      await userEvent.click(confirmButton);
+    }
+
+    // Banner with role=alert must surface the failure to the user.
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Candidate is referenced by ballots/i);
+
+    // Row reappears on rollback (existing behaviour).
+    expect(screen.getByText('Frank Miller')).toBeInTheDocument();
+  });
 });

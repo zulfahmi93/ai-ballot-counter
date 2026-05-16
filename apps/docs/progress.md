@@ -79,3 +79,11 @@
 | 6.2 | Word/PDF template import | ✅ | `065cb88` | [6.2.md](cycles/6.2.md) |
 | 6.3 | Image → VLM extraction | ✅ | `dee3dd0` | [6.3.md](cycles/6.3.md) |
 | 6.4 | Confirmation UI | ✅ | `86c0917` | [6.4.md](cycles/6.4.md) |
+
+## Fix-now sweep
+
+One-session sweep closing all open follow-ups in [plan-001.md §Cycle follow-ups](plan-001.md#cycle-follow-ups-nits-logged-wont-fix-or-deferred-structural).
+
+| Item | Description | Shipped |
+|---|---|---|
+| 1 | 4.3 NIT — Delete-failure error banner | `<hash-1>` |

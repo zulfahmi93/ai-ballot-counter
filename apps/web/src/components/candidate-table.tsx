@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { listCandidates, deleteCandidate, type CandidateResponse } from '@/lib/api';
+import { ApiError, listCandidates, deleteCandidate, type CandidateResponse } from '@/lib/api';
 
 interface CandidateTableProps {
   electionId: string;
@@ -18,6 +18,8 @@ export function CandidateTable({ electionId }: CandidateTableProps) {
 
   // Track which candidate has a pending delete confirmation open.
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // Surface the last delete failure to the user via a dismissible banner.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const deleteMutation = useMutation({
     mutationFn: (candidateId: string) => deleteCandidate(candidateId),
@@ -30,20 +32,28 @@ export function CandidateTable({ electionId }: CandidateTableProps) {
         (old) => old?.filter((c) => c.candidate_id !== candidateId) ?? [],
       );
       setConfirmingId(null);
+      // Clear any prior error before this attempt resolves.
+      setDeleteError(null);
       return { snapshot };
     },
-    onError: (_err, candidateId, context) => {
+    onError: (err, candidateId, context) => {
       // Re-insert only the row that THIS mutation tried to delete. Using the
       // current cache as the base means concurrent successful deletes are not
       // accidentally resurrected if this mutation fails after them.
-      if (!context?.snapshot) return;
-      const lostRow = context.snapshot.find((c) => c.candidate_id === candidateId);
-      if (!lostRow) return;
-      queryClient.setQueryData<CandidateResponse[]>(['candidates', electionId], (current) => {
-        if (!current) return [lostRow];
-        if (current.some((c) => c.candidate_id === candidateId)) return current; // already present
-        return [...current, lostRow].sort((a, b) => a.full_name.localeCompare(b.full_name));
-      });
+      if (context?.snapshot) {
+        const lostRow = context.snapshot.find((c) => c.candidate_id === candidateId);
+        if (lostRow) {
+          queryClient.setQueryData<CandidateResponse[]>(['candidates', electionId], (current) => {
+            if (!current) return [lostRow];
+            if (current.some((c) => c.candidate_id === candidateId)) return current; // already present
+            return [...current, lostRow].sort((a, b) => a.full_name.localeCompare(b.full_name));
+          });
+        }
+      }
+      const message = err instanceof ApiError
+        ? ((err.problemDetails as { title?: string } | null)?.title ?? err.message)
+        : 'Failed to delete candidate. Please try again.';
+      setDeleteError(message);
     },
     // onSettled: intentionally omitted — we trust the optimistic update and do
     // not invalidate (avoids a flicker refetch for a well-understood delete).
@@ -77,6 +87,22 @@ export function CandidateTable({ electionId }: CandidateTableProps) {
 
   return (
     <>
+      {deleteError !== null && (
+        <div
+          role="alert"
+          className="mb-3 flex items-start gap-3 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+        >
+          <span className="flex-1">{deleteError}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteError(null)}
+            className="text-red-700 hover:text-red-900"
+            aria-label="Dismiss error"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <table className="w-full text-sm border-collapse">
         <thead>
           <tr className="border-b">
