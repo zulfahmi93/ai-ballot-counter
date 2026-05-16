@@ -366,6 +366,72 @@ describe('ImportPage', () => {
     expect(categoryCell).toBeInTheDocument();
   });
 
+  it('shows partial banner when extraction result has partial: true', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        categories: [{ title: 'Ketua Kelas', required_group: null }],
+        partial: true,
+        errors: [],
+      }),
+    } as Response);
+
+    renderWithClient(<ImportPage />);
+
+    const fileInput =
+      screen.getByRole('button', { name: /upload|file|image/i }) ||
+      document.querySelector('input[type="file"]');
+    const fakeFile = new File(
+      [new Uint8Array([0xff, 0xd8, 0xff])],
+      'ballot.jpg',
+      { type: 'image/jpeg' },
+    );
+    if (fileInput instanceof HTMLInputElement) {
+      await userEvent.upload(fileInput, fakeFile);
+    }
+
+    await screen.findByText(/Ketua Kelas/i);
+
+    const banner = await screen.findByRole('alert', {
+      name: /some categories may be missing/i,
+    });
+    expect(banner).toBeInTheDocument();
+    expect(banner.textContent).toMatch(/some categories may be missing/i);
+  });
+
+  it('hides partial banner when extraction result has partial: false', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        categories: [{ title: 'Ketua Kelas', required_group: null }],
+        partial: false,
+        errors: [],
+      }),
+    } as Response);
+
+    renderWithClient(<ImportPage />);
+
+    const fileInput =
+      screen.getByRole('button', { name: /upload|file|image/i }) ||
+      document.querySelector('input[type="file"]');
+    const fakeFile = new File(
+      [new Uint8Array([0xff, 0xd8, 0xff])],
+      'ballot.jpg',
+      { type: 'image/jpeg' },
+    );
+    if (fileInput instanceof HTMLInputElement) {
+      await userEvent.upload(fileInput, fakeFile);
+    }
+
+    await screen.findByText(/Ketua Kelas/i);
+
+    expect(
+      screen.queryByText(/some categories may be missing/i),
+    ).not.toBeInTheDocument();
+  });
+
   it('bulk partial failure renders per-row error indicators', async () => {
     // Mock Python endpoint
     fetchMock.mockResolvedValueOnce({

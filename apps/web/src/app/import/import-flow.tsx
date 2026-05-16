@@ -139,6 +139,7 @@ function DismissibleAlert({ message, onDismiss, onRetry }: AlertProps) {
 
 export function ImportFlow({ electionId }: ImportFlowProps) {
   const [extractedRows, setExtractedRows] = useState<CategoryRow[]>([]);
+  const [isPartial, setIsPartial] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -175,6 +176,7 @@ export function ImportFlow({ electionId }: ImportFlowProps) {
     setUploadStatus('uploading');
     setUploadError(null);
     setExtractedRows([]);
+    setIsPartial(false);
     setPerRowErrors(new Map());
     setSaved(false);
 
@@ -186,6 +188,7 @@ export function ImportFlow({ electionId }: ImportFlowProps) {
         result = await extractCategoriesFromTemplate(file);
       }
       setExtractedRows(result.categories);
+      setIsPartial(result.partial ?? false);
       setIsDirty(false);
       setUploadStatus('done');
     } catch (err) {
@@ -317,6 +320,12 @@ export function ImportFlow({ electionId }: ImportFlowProps) {
           <button type="button" onClick={handleRedo} className="text-sm underline">
             Re-upload file
           </button>
+
+          {isPartial && (
+            <div role="alert" aria-label="Some categories may be missing — please review" className="rounded border border-yellow-300 bg-yellow-50 p-3 text-sm text-yellow-800 dark:border-yellow-700 dark:bg-yellow-950 dark:text-yellow-200">
+              Some categories may be missing — please review
+            </div>
+          )}
 
           <CategoryConfirmTable
             rows={extractedRows}

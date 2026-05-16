@@ -436,6 +436,42 @@ describe('Review queue page', () => {
     });
   });
 
+  // Test 11 — ArrowLeft / ArrowRight navigate prev/next without PATCH
+  it('ArrowRight advances focus; ArrowLeft retreats focus — no PATCH fired', async () => {
+    vi.mocked(api.getReviewQueue).mockResolvedValue({
+      items: [CELL_1, CELL_2],
+      next_cursor: null,
+      limit: 50,
+    });
+    vi.mocked(api.getBallot).mockResolvedValue(BALLOT_IMAGE_RESPONSE);
+
+    renderWithQuery(<ReviewPage />);
+
+    // Wait for first cell to render
+    await screen.findByText('Presiden');
+
+    // ArrowRight — should advance to cell 2 without PATCH
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+
+    await waitFor(() => {
+      expect(screen.getByText('Naib Presiden')).toBeInTheDocument();
+    });
+    expect(api.patchCell).not.toHaveBeenCalled();
+
+    // ArrowLeft — should retreat back to cell 1
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+
+    await waitFor(() => {
+      expect(screen.getByText('Presiden')).toBeInTheDocument();
+    });
+    expect(api.patchCell).not.toHaveBeenCalled();
+
+    // Hint card must list ← and → keys
+    const hintCard = screen.getByText(/keyboard shortcuts/i).closest('div')!;
+    expect(hintCard).toHaveTextContent('←');
+    expect(hintCard).toHaveTextContent('→');
+  });
+
   // Test 10 — Modifier guard: Cmd+1 must NOT trigger patchCell
   it('Cmd+1 does NOT trigger PATCH override (modifier guard)', async () => {
     vi.mocked(api.getReviewQueue).mockResolvedValue({

@@ -120,6 +120,8 @@ export function ReviewQueue({ electionId }: ReviewQueueProps) {
     items,
     currentCell,
     focusIndex,
+    advance,
+    goBack,
     accept,
     override,
     isLoading,
@@ -133,7 +135,8 @@ export function ReviewQueue({ electionId }: ReviewQueueProps) {
   const candidates = currentCell?.top_candidates ?? [];
   const handlers: Record<string, () => void> = {
     a: () => accept(),
-    // Arrow navigation (future cycle; guard for now)
+    ArrowRight: () => advance(),
+    ArrowLeft: () => goBack(),
   };
 
   // Wire number keys 1–9 to candidate positions.
@@ -232,6 +235,13 @@ export function ReviewQueue({ electionId }: ReviewQueueProps) {
             <li>
               <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono">A</kbd>
               {' '}accept top suggestion
+            </li>
+            <li>
+              <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono">←</kbd>
+              {' '}previous cell
+              {' '}
+              <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono">→</kbd>
+              {' '}next cell
             </li>
             <li>
               <kbd className="rounded bg-gray-100 px-1 py-0.5 font-mono">R</kbd>

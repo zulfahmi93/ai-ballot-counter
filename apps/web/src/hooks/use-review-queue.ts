@@ -22,6 +22,7 @@ export interface UseReviewQueueReturn {
   currentCell: ReviewCellItem | null;
   focusIndex: number;
   advance: () => void;
+  goBack: () => void;
   accept: () => void;
   override: (candidateId: string) => void;
   isLoading: boolean;
@@ -121,6 +122,11 @@ export function useReviewQueue(electionId: string): UseReviewQueueReturn {
     setCellError(null);
   };
 
+  const goBack = () => {
+    setFocusIndex((i) => Math.max(i - 1, 0));
+    setCellError(null);
+  };
+
   const accept = () => runAction('review_accept');
   const override = (candidateId: string) => runAction('override', candidateId);
 
@@ -129,6 +135,7 @@ export function useReviewQueue(electionId: string): UseReviewQueueReturn {
     currentCell,
     focusIndex,
     advance,
+    goBack,
     accept,
     override,
     isLoading,
