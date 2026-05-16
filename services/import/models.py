@@ -5,30 +5,18 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class VlmCategory(BaseModel):
-    """A single voting category extracted from a ballot image via VLM.
-
-    Used by ``CategoryExtractionResponse`` (Gemini JSON parsing) and as the
-    element type of ``CategoryImportResult.categories``.
-
-    ``extra="forbid"`` ensures hallucinated Gemini fields are rejected at
-    validation time rather than silently swallowed.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    title: str = Field(min_length=1)
-    required_group: str | None = None
-
-
 class CategoryImportResult(BaseModel):
     """Result returned by the VLM image extraction path.
 
     Mirrors the shape of ``RosterImportResult`` so consumers have a consistent
     import-service response contract.
+
+    ``categories`` elements use ``ImportedCategory`` (defined below) — the
+    unified model that covers both VLM-extracted and file-parsed categories.
+    Forward-reference resolved at module bottom via ``model_rebuild()``.
     """
 
-    categories: list[VlmCategory]
+    categories: list["ImportedCategory"]
     partial: bool
     errors: list[str]
 
@@ -62,13 +50,27 @@ class RosterImportResult(BaseModel):
 
 
 class ImportedCategory(BaseModel):
-    """A single category parsed from a template file."""
+    """A single voting category — unified model for both VLM and template-file extraction.
+
+    Previously split into ``VlmCategory`` (VLM path, no ``row_number``) and
+    ``ImportedCategory`` (template-file path, required ``row_number``). The two
+    models had identical fields apart from ``row_number``; they are now merged
+    here with ``row_number: int | None`` so both use sites are satisfied.
+
+    ``extra="forbid"`` ensures hallucinated Gemini fields are rejected at
+    validation time rather than silently swallowed (behaviour carried over from
+    the former ``VlmCategory``).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=1)
     required_group: str | None = None
     row_number: int | None = None
+
+
+# Resolve the forward reference in CategoryImportResult.categories.
+CategoryImportResult.model_rebuild()
 
 
 class TemplateImportResult(BaseModel):

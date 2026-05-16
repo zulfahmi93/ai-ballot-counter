@@ -38,9 +38,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from models import CategoryImportResult, VlmCategory
+from models import CategoryImportResult, ImportedCategory
 
 
 # ---------------------------------------------------------------------------
@@ -91,11 +91,13 @@ class CategoryExtractionResponse(BaseModel):
     """Wrapper that validates the JSON structure returned by Gemini.
 
     ``extra="forbid"`` rejects hallucinated top-level fields.
+    Uses ``ImportedCategory`` (the unified category model) so the validated
+    list can be passed directly into ``CategoryImportResult.categories``.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    categories: list[VlmCategory]
+    categories: list[ImportedCategory]
 
 
 # ---------------------------------------------------------------------------
@@ -120,7 +122,7 @@ class GeminiImageClient:
         self.client = client
         self.model = model
 
-    def extract_categories(self, image_bytes: bytes) -> list[VlmCategory]:
+    def extract_categories(self, image_bytes: bytes) -> list[ImportedCategory]:
         """Extract voting categories from a single image.
 
         Makes one Gemini call, parses the JSON response, and validates it.
@@ -255,7 +257,7 @@ def extract_categories_from_image(
 
     from metrics import _record_extraction  # noqa: PLC0415 — lazy to mirror ocr/main.py
 
-    categories: list[VlmCategory]
+    categories: list[ImportedCategory]
     retried = False
     try:
         categories = wrapped.extract_categories(data)
