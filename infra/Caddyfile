@@ -1,0 +1,17 @@
+{$DOMAIN} {
+	encode gzip zstd
+	header Strict-Transport-Security "max-age=31536000"
+
+	handle /api/* {
+		reverse_proxy api:5000
+	}
+
+	handle /import/* {
+		uri strip_prefix /import
+		reverse_proxy import:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
