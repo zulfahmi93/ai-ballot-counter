@@ -97,8 +97,24 @@ ls -la /home/undi/ballot-counter/.env.prod
 grep "^DOMAIN=" .env.prod
 grep "^NEXT_PUBLIC_SUPABASE_URL=" .env.prod
 grep "^GEMINI_API_KEY=" .env.prod
+grep "^METRICS_BASIC_AUTH_HASH=" .env.prod
 # All should have non-placeholder values
 ```
+
+## 3a. Generate metrics basic_auth hash
+
+`METRICS_BASIC_AUTH_HASH` in `.env.prod` must contain a Caddy-compatible bcrypt hash. Generate it once and store it in your password manager.
+
+```bash
+# Requires caddy binary or the caddy:2 Docker image (no host install needed)
+docker run --rm caddy:2-alpine caddy hash-password --plaintext 'your-strong-password'
+# Output: $2a$14$...   (bcrypt hash)
+
+# Paste that output into .env.prod:
+# METRICS_BASIC_AUTH_HASH=$2a$14$...
+```
+
+The Caddyfile reads the hash via `{$METRICS_BASIC_AUTH_HASH}` (Caddyfile env substitution, resolved at config load). The username is `metrics`. Basic auth protects `GET /import/metrics` (import service Prometheus endpoint). The API does not expose `/metrics`; the OCR service is container-internal and not routed through Caddy.
 
 ## 4. Database migrations (pre-deploy, from operator laptop)
 

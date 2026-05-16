@@ -6,6 +6,16 @@
 		reverse_proxy api:5000
 	}
 
+	# Gate Prometheus metrics on the import service behind HTTP basic auth.
+	# The /import prefix is stripped before forwarding, so the upstream path is /metrics.
+	handle /import/metrics* {
+		basic_auth {
+			metrics {$METRICS_BASIC_AUTH_HASH}
+		}
+		uri strip_prefix /import
+		reverse_proxy import:8000
+	}
+
 	handle /import/* {
 		uri strip_prefix /import
 		reverse_proxy import:8000

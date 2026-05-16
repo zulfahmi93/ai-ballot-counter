@@ -108,6 +108,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     environment:
       - DOMAIN=${DOMAIN}
+      - METRICS_BASIC_AUTH_HASH=${METRICS_BASIC_AUTH_HASH}
     networks:
       - undi
     depends_on:
