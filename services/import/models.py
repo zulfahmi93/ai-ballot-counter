@@ -76,3 +76,47 @@ class TemplateImportResult(BaseModel):
 
     categories: list[ImportedCategory]
     errors: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# OpenAPI error response shapes (used in `responses=` dicts on route decorators)
+# ---------------------------------------------------------------------------
+
+
+class _ErrorDetails415(BaseModel):
+    """Detail payload for 415 Unsupported Media Type."""
+
+    mime: str
+
+
+class _ErrorBody415(BaseModel):
+    """Response body for 415 Unsupported Media Type."""
+
+    error: str
+    details: _ErrorDetails415
+
+
+class _ErrorDetails422(BaseModel):
+    """Detail payload for 422 Unprocessable Entity (missing name column)."""
+
+    headers_seen: list[str]
+
+
+class _ErrorBody422(BaseModel):
+    """Response body for 422 Unprocessable Entity."""
+
+    error: str
+    details: _ErrorDetails422
+
+
+class _ErrorDetails501(BaseModel):
+    """Detail payload for 501 Not Implemented."""
+
+    message: str
+
+
+class _ErrorBody501(BaseModel):
+    """Response body for 501 Not Implemented (commit path deferred)."""
+
+    error: str
+    details: _ErrorDetails501

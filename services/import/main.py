@@ -10,7 +10,14 @@ from prometheus_client import make_asgi_app
 
 from extract import MissingNameColumnError, UnsupportedMimeError, extract_roster_from_file
 from image_vlm import GeminiImageClient, VlmParseError, extract_categories_from_image, get_image_client
-from models import CategoryImportResult, RosterImportResult, TemplateImportResult
+from models import (
+    CategoryImportResult,
+    RosterImportResult,
+    TemplateImportResult,
+    _ErrorBody415,
+    _ErrorBody422,
+    _ErrorBody501,
+)
 from template import extract_categories_from_file
 
 # Mime allowlist for image uploads
@@ -54,7 +61,25 @@ async def _handle_missing_name_column(
     )
 
 
-@app.post("/import/roster", response_model=None)
+@app.post(
+    "/import/roster",
+    response_model=None,
+    responses={
+        200: {"model": RosterImportResult, "description": "Parsed roster preview."},
+        415: {
+            "model": _ErrorBody415,
+            "description": "Unsupported MIME type (only XLSX and CSV are accepted).",
+        },
+        422: {
+            "model": _ErrorBody422,
+            "description": "File parsed but required Name column is absent.",
+        },
+        501: {
+            "model": _ErrorBody501,
+            "description": "Commit path is not yet implemented (use preview=true).",
+        },
+    },
+)
 async def post_import_roster(
     file: UploadFile, preview: bool = True
 ) -> RosterImportResult | JSONResponse:

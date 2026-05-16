@@ -6,6 +6,41 @@ from fastapi.testclient import TestClient
 from main import app
 
 
+class TestRosterOpenAPISchema:
+    """Pin the OpenAPI schema for /import/roster so contract regressions are caught."""
+
+    def test_openapi_roster_200_response_model(self) -> None:
+        """POST /import/roster must advertise a 200 response with the RosterImportResult shape."""
+        schema = app.openapi()
+        responses = schema["paths"]["/import/roster"]["post"]["responses"]
+
+        assert "200" in responses, "200 response missing from /import/roster OpenAPI schema"
+        content = responses["200"].get("content", {})
+        assert "application/json" in content, "200 response must have application/json content"
+        ref = content["application/json"]["schema"].get("$ref", "")
+        assert "RosterImportResult" in ref, (
+            f"200 response schema must reference RosterImportResult; got {ref!r}"
+        )
+
+    def test_openapi_roster_415_response_present(self) -> None:
+        """POST /import/roster must advertise a 415 response."""
+        schema = app.openapi()
+        responses = schema["paths"]["/import/roster"]["post"]["responses"]
+        assert "415" in responses, "415 response missing from /import/roster OpenAPI schema"
+
+    def test_openapi_roster_422_response_present(self) -> None:
+        """POST /import/roster must advertise a 422 response."""
+        schema = app.openapi()
+        responses = schema["paths"]["/import/roster"]["post"]["responses"]
+        assert "422" in responses, "422 response missing from /import/roster OpenAPI schema"
+
+    def test_openapi_roster_501_response_present(self) -> None:
+        """POST /import/roster must advertise a 501 response."""
+        schema = app.openapi()
+        responses = schema["paths"]["/import/roster"]["post"]["responses"]
+        assert "501" in responses, "501 response missing from /import/roster OpenAPI schema"
+
+
 @pytest.fixture
 def client() -> TestClient:
     """FastAPI test client."""
