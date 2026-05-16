@@ -69,7 +69,7 @@
 | Cycle | Description | Status | Shipped | Notes |
 |---|---|---|---|---|
 | 5-prep | Dockerfile drafts (api/ocr/import/web) | ✅ | `ceb51e9` | [5-prep.md](cycles/5-prep.md) |
-| 5 | Compose prod + Caddy + DEPLOY runbook (Hetzner deploy itself: operator-manual) | ✅ | `<pending>` | [5.md](cycles/5.md) |
+| 5 | Compose prod + Caddy + DEPLOY runbook (Hetzner deploy itself: operator-manual) | ✅ | `24891e4` | [5.md](cycles/5.md) |
 
 ## Phase 6
 
