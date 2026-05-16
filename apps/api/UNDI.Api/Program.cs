@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UNDI.Api.Endpoints;
 using UNDI.Api.Matching;
+using UNDI.Api.Middleware;
 using UNDI.Api.Ocr;
 using UNDI.Api.Persistence;
 using UNDI.Api.Processing;
@@ -142,6 +143,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Seed a profiles row on first authenticated request per JWT sub.
+// Must run after UseAuthorization (so HttpContext.User is populated) and
+// before endpoint invocation. Anonymous routes (/health, etc.) are skipped
+// inside the middleware so they pay no DB cost.
+app.UseMiddleware<ProfileSeedingMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 

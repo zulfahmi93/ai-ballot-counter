@@ -47,10 +47,19 @@ public sealed class EndpointsFixture : WebApplicationFactory<Program>, IAsyncLif
 
     /// <summary>
     /// Resets the test database (clears all tables between tests).
+    ///
+    /// Also re-seeds the default <see cref="TestAuthHandler.UserId"/> row in
+    /// <c>auth.users</c> so that the profile-seeding middleware can satisfy
+    /// the <c>profiles.id</c> FK on every authenticated test request without
+    /// each test having to pre-insert the auth user itself.
     /// </summary>
     public async Task ResetDatabaseAsync()
     {
         await _postgresFixture.ResetAsync();
+
+        await using var ctx = _postgresFixture.CreateDbContext();
+        await ctx.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO auth.users (id) VALUES ({Guid.Parse(TestAuthHandler.UserId)}) ON CONFLICT (id) DO NOTHING");
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
