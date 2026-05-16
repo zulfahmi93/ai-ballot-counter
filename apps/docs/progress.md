@@ -87,4 +87,11 @@ One-session sweep closing all open follow-ups in [plan-001.md §Cycle follow-ups
 | Item | Description | Shipped |
 |---|---|---|
 | 1 | 4.3 NIT — Delete-failure error banner | `175c0be` |
-| 2 | 4.4 follow-up — Kestrel 20MB body cap + 413 RED | `<hash-2>` |
+| 2 | 4.4 follow-up — Kestrel 20MB body cap + 413 RED | `9e0def7` |
+| 3 | 4.5 NIT — Arrow-key prev/next on review queue | `91164ac` (bundled with #7) |
+| 4 | 4.6 OPEN — required_group surfaced in tally vertical | `e37a896` |
+| 5 | 6.1 NIT — OpenAPI responses on /import/roster | `e6ebb62` |
+| 6 | 6.3 follow-up — Merge VlmCategory into ImportedCategory | `848b75d` |
+| 7 | 6.4 NIT — partial=true import banner | `91164ac` (bundled with #3) |
+| 8 | 2.5/5-prep/5/6.3 — Caddy basic_auth on /import/metrics | `ce23795` |
+| 9 | 3.10 Phase 4 — Profile-row seeding on first JWT | `4b88ee9` |
