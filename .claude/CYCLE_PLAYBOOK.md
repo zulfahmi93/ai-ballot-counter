@@ -6,22 +6,22 @@ Read this BEFORE orchestrating any TDD cycle. Loaded on-demand (not auto-injecte
 
 1. `CLAUDE.md` — project rules, TDD workflow, NO-DEFER policy.
 2. This file — orchestration manual.
-3. `apps/docs/plan-001.md` §cycle spec.
+3. `apps/docs/plan-002.md` §cycle spec.
 4. `apps/docs/progress.md` — status table + per-cycle notes index.
-5. `apps/docs/cycles/<X.Y>.md` for any prior cycle the current cycle depends on (read only what matters).
+5. `apps/docs/cycles/<X.Y>.md` for any prior cycle the current cycle depends on (read only what matters). Plan-001-era notes live at `apps/docs/archive/plan-001/cycles/<X.Y>.md`.
 6. Schema / contract / code files the current cycle touches (`supabase/migrations/001_init.sql`, prior test files, etc.).
 
 TaskList: one task per phase (architect-gate if required, RED, GREEN, REVIEW, REFACTOR, progress-update). Mark `in_progress` on start, `completed` on done.
 
-## Architect gate — read from plan-001, not from your head
+## Architect gate — read from the plan, not from your head
 
-Every cycle in `plan-001.md` carries an `**Architecture review:**` field on its primary line. Three values:
+Every cycle in `plan-002.md` carries an `**Architecture review:**` field on its primary line. Three values:
 
 - **`required (<reviewer>, <one-line reason>)`** — opus gate BEFORE RED. Invoke `software-architect` (or named reviewer). Verdict ≤400 words, `GO` / `NO-GO`. Lock decisions into the RED/GREEN spec.
 - **`deferred to Cycle <X.Y>`** — sibling cycle inherits the prior verdict. Read the referenced cycle's architect verdict from `apps/docs/cycles/<X.Y>.md` before RED; do not call architect again.
-- **`none — <reason>`** — explicitly trivial. Skip the architect call. Reason MUST be in plan-001 (e.g. "single pure-function regex normalizer").
+- **`none — <reason>`** — explicitly trivial. Skip the architect call. Reason MUST be in the plan (e.g. "single pure-function regex normalizer").
 
-**If the field is missing → STOP. Ask the user to mark the cycle in `plan-001.md` before proceeding.** No orchestrator-side judgment. No silent skip path.
+**If the field is missing → STOP. Ask the user to mark the cycle in `plan-002.md` before proceeding.** No orchestrator-side judgment. No silent skip path.
 
 This rule trades a small one-time plan-editing cost for permanent immunity to "I thought this cycle was trivial" drift.
 
@@ -51,7 +51,7 @@ Cycle notes file (§"Reviewer findings + resolution") records reviewer agent ID 
 
 Every RED / GREEN / REVIEW / REFACTOR prompt MUST include:
 
-1. **Paths to read** — `CLAUDE.md`, `.claude/CYCLE_PLAYBOOK.md`, `apps/docs/plan-001.md §cycle`, schema / contract / current-state files. Subagent auto-loads CLAUDE.md from working dir — point at it rather than restate.
+1. **Paths to read** — `CLAUDE.md`, `.claude/CYCLE_PLAYBOOK.md`, `apps/docs/plan-002.md §cycle` (or `apps/docs/archive/plan-001/plan-001.md` when referencing historical MVP context), schema / contract / current-state files. Subagent auto-loads CLAUDE.md from working dir — point at it rather than restate.
 2. **Locked decisions** — architect verdict (paste verbatim or reference `apps/docs/cycles/<X.Y>.md`), prior GREEN report, prior REVIEW findings.
 3. **Gate criteria** — what passes, what fails. Concrete (test count, exit code, file paths).
 4. **NO-DEFER reminder** — every `[BLOCKER]`/`[REFACTOR]` resolved this cycle.
@@ -98,9 +98,9 @@ Full deltas for each cycle live at `apps/docs/cycles/<X.Y>.md`. Each cycle file 
 - **Outcome** — one sentence + gate result (test count, command).
 - **Architect verdict** (when applicable) — verbatim or summarized, with the decisions that were locked.
 - **Reviewer findings + how resolved** — `[BLOCKER]`/`[REFACTOR]`/`[NIT]` table, resolution per row.
-- **Deviations from plan-001 sketch** — signature changes, scope adds, with one-line rationale each.
+- **Deviations from plan sketch** — signature changes, scope adds, with one-line rationale each.
 - **Reviewer hallucinations rejected** — paths the reviewer claimed were broken, evidence they weren't, prompt-side mitigation applied to the next pass.
-- **Follow-ups** — items deferred to a later cycle (must already be tracked in `plan-001.md` §"Cycle follow-ups" — link).
+- **Follow-ups** — items deferred to a later cycle (must already be tracked in `plan-002.md` §"Cycle follow-ups" — link).
 
 Commit-cost: one cycle = one commit touches `apps/docs/cycles/<X.Y>.md` + `apps/docs/progress.md` + the cycle's code. Diff is bounded.
 
@@ -129,5 +129,5 @@ Conventional Commits. Match the primary domain:
 - `feat(ocr)` — Python / Gemini / FastAPI
 - `feat(web)` — Next.js / shadcn
 - `feat(infra)` — docker / Caddy / Hetzner / scripts
-- `docs(plan)` — `plan-001.md` / progress edits without code
+- `docs(plan)` — plan / progress edits without code
 - `chore(...)` — tooling, harness, CI, repo hygiene

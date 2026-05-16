@@ -4,8 +4,9 @@ Generic handwritten ballot scanning platform. Replaces legacy `review.py` CLI. W
 
 ## Authoritative docs
 
-- **Plan:** `apps/docs/plan-001.md` — always read the relevant cycle before starting
+- **Plan:** `apps/docs/plan-002.md` — always read the relevant cycle before starting
 - **Progress tracker:** `apps/docs/progress.md` — update at end of each cycle
+- **Archive:** `apps/docs/archive/plan-001/` — frozen MVP plan + cycle notes (read only for historical context)
 - **Research:** `apps/docs/research-report.md`
 
 ## Data rules
@@ -23,7 +24,7 @@ Generic handwritten ballot scanning platform. Replaces legacy `review.py` CLI. W
 - Elections have `group_policy: strict | permissive`
   - **strict:** API pre-filters candidates to eligible only before sending to OCR
   - **permissive:** all sent to OCR; group mismatch → `NeedsReview`
-- See plan-001 §"Core concept: Group eligibility" for the full rule set
+- See `apps/docs/archive/plan-001/plan-001.md` §"Core concept: Group eligibility" for the full rule set
 
 ## Tech stack (May 2026 — LTS / latest stable)
 
@@ -41,7 +42,7 @@ Generic handwritten ballot scanning platform. Replaces legacy `review.py` CLI. W
 ```
 apps/web/       Next.js 16
 apps/api/       .NET 10
-apps/docs/      plan-001.md, progress.md, research-report.md
+apps/docs/      plan-002.md, progress.md, research-report.md, archive/plan-001/
 services/ocr/   Python 3.13 FastAPI
 infra/          docker-compose.yml, Caddyfile (later)
 supabase/       migrations/, seed.sql (created in Phase 1)
@@ -91,21 +92,21 @@ Reviewer issue tags:
 **Deferral policy — fix now, don't pile up:**
 
 - `[BLOCKER]` and `[REFACTOR]` items are resolved in this cycle's REFACTOR pass, full stop. No silent deferral.
-- `[NIT]` items: fix if cost is trivial (< 5 min). Otherwise log under `plan-001.md` §"Open questions" as a tracked follow-up — never silently skip.
+- `[NIT]` items: fix if cost is trivial (< 5 min). Otherwise log under `plan-002.md` §"Open questions" as a tracked follow-up — never silently skip.
 - Genuine deferral (item requires its own RED/GREEN — e.g. RLS policies, indexes that need access patterns from a later phase) requires:
   1. Explicit user approval in the current session, AND
-  2. A new cycle entry added to `plan-001.md` with a clear gate.
+  2. A new cycle entry added to `plan-002.md` with a clear gate.
 - "Scope discipline" is NOT a valid reason to defer an in-scope review finding. The cost of touching one more file now is almost always lower than the cost of finding the same issue six cycles later when seed data, EF migrations, or live tests depend on the current shape.
 - When in doubt, fix now. Cycle wall-time is a soft target, not a gate.
 
-Agent + model assignments for each cycle are listed in plan-001 ("TDD cycle format" + each `CYCLE X.Y` block). Use the matching `subagent_type` via the `Agent` tool. Agents live under `.claude/agents/`.
+Agent + model assignments for each cycle are listed in `apps/docs/plan-002.md` ("TDD cycle format" + each `CYCLE X.Y` block). Use the matching `subagent_type` via the `Agent` tool. Agents live under `.claude/agents/`.
 
 The `/tdd` skill is available when the user invokes it.
 
 ## Session protocol (per cycle)
 
-1. User pastes a cycle prompt (e.g. "Begin Cycle 1.1").
-2. Claude reads `apps/docs/plan-001.md` cycle spec; orchestrates RED → GREEN → REVIEW → (REFACTOR → REVIEW)* via the right agents until reviewer returns `APPROVED`.
+1. User pastes a cycle prompt (e.g. "Begin Cycle 002.1").
+2. Claude reads `apps/docs/plan-002.md` cycle spec; orchestrates RED → GREEN → REVIEW → (REFACTOR → REVIEW)* via the right agents until reviewer returns `APPROVED`.
 3. Claude updates `apps/docs/progress.md` when the cycle gate is met. Stops.
 4. User reviews diffs.
 5. User says "commit" → Claude runs the commit protocol (one cycle = one commit).
@@ -115,7 +116,7 @@ The `/tdd` skill is available when the user invokes it.
 
 Running a TDD cycle? **Read `.claude/CYCLE_PLAYBOOK.md` first.** Playbook covers: subagent prompt skeleton, reviewer hallucination guard, `SendMessage` vs `Agent` choice, progress + cycle-notes format, test harness conventions, commit prefix rules.
 
-**Architecture gate (must not be silently skipped):** every cycle in `apps/docs/plan-001.md` carries an `**Architecture review:**` field — one of `required (<reviewer>, <reason>)`, `deferred to Cycle <X.Y>`, or `none — <reason>`. Orchestrator reads the field and follows it. **Missing field → STOP, ask user.** No orchestrator-side judgment.
+**Architecture gate (must not be silently skipped):** every cycle in `apps/docs/plan-002.md` carries an `**Architecture review:**` field — one of `required (<reviewer>, <reason>)`, `deferred to Cycle <X.Y>`, or `none — <reason>`. Orchestrator reads the field and follows it. **Missing field → STOP, ask user.** No orchestrator-side judgment.
 
 Cycle notes live one-file-per-cycle at `apps/docs/cycles/<X.Y>.md`. `apps/docs/progress.md` stays as a status table + 1-line summary per cycle, no inline notes.
 
@@ -129,4 +130,4 @@ Cycle notes live one-file-per-cycle at `apps/docs/cycles/<X.Y>.md`. `apps/docs/p
 
 ## Open questions
 
-See `apps/docs/plan-001.md` §"Open questions". Resolve before any cycle that depends on them.
+See `apps/docs/plan-002.md` §"Open questions". Resolve before any cycle that depends on them.
