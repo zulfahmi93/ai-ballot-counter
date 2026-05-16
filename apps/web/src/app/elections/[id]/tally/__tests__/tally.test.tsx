@@ -27,6 +27,7 @@ const TALLY_FIXTURE: api.TallyCategoryItem[] = [
   {
     category_id: 'cat-1',
     category_title: 'Category One',
+    required_group: null,
     candidates: [
       { candidate_id: 'cand-1', full_name: 'Alice', votes: 12 },
       { candidate_id: 'cand-2', full_name: 'Bob', votes: 8 },
@@ -35,10 +36,35 @@ const TALLY_FIXTURE: api.TallyCategoryItem[] = [
   {
     category_id: 'cat-2',
     category_title: 'Category Two',
+    required_group: null,
     candidates: [
       { candidate_id: 'cand-3', full_name: 'Charlie', votes: 15 },
       { candidate_id: 'cand-4', full_name: 'Diana', votes: 5 },
     ],
+  },
+];
+
+// Fixture with required_group values for palette tests.
+// cat-A and cat-B share required_group "M" → must share a colour.
+// cat-C has required_group null → falls back to category_id colour.
+const TALLY_GROUP_FIXTURE: api.TallyCategoryItem[] = [
+  {
+    category_id: 'cat-A',
+    category_title: 'Category A',
+    required_group: 'M',
+    candidates: [{ candidate_id: 'cand-1', full_name: 'Alice', votes: 10 }],
+  },
+  {
+    category_id: 'cat-B',
+    category_title: 'Category B',
+    required_group: 'M',
+    candidates: [{ candidate_id: 'cand-2', full_name: 'Bob', votes: 5 }],
+  },
+  {
+    category_id: 'cat-C',
+    category_title: 'Category C',
+    required_group: null,
+    candidates: [{ candidate_id: 'cand-3', full_name: 'Charlie', votes: 3 }],
   },
 ];
 
@@ -128,5 +154,34 @@ describe('Tally dashboard page', () => {
 
     // Chart should NOT render
     expect(screen.queryByTestId('tally-chart-cat-1')).not.toBeInTheDocument();
+  });
+
+  it('categories with same required_group share a colour; null falls back to category_id colour', async () => {
+    const getTally = vi.mocked(api.getTally);
+    getTally.mockResolvedValueOnce(TALLY_GROUP_FIXTURE);
+
+    renderWithQuery(<TallyPage />);
+
+    await screen.findByText('Category A');
+
+    // Retrieve the colour swatch elements for all three charts
+    const swatchA = screen.getByTestId('tally-chart-cat-A').querySelector('[data-testid="colour-swatch"]');
+    const swatchB = screen.getByTestId('tally-chart-cat-B').querySelector('[data-testid="colour-swatch"]');
+    const swatchC = screen.getByTestId('tally-chart-cat-C').querySelector('[data-testid="colour-swatch"]');
+
+    expect(swatchA).not.toBeNull();
+    expect(swatchB).not.toBeNull();
+    expect(swatchC).not.toBeNull();
+
+    const colourA = (swatchA as HTMLElement).style.backgroundColor;
+    const colourB = (swatchB as HTMLElement).style.backgroundColor;
+    const colourC = (swatchC as HTMLElement).style.backgroundColor;
+
+    // cat-A and cat-B share required_group "M" → same palette slot
+    expect(colourA).toBe(colourB);
+
+    // cat-C has required_group null → colour is derived from category_id, not "M"
+    // It may or may not equal colourA depending on hash; we only assert non-empty.
+    expect(colourC).toBeTruthy();
   });
 });

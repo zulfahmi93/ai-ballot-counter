@@ -6,6 +6,7 @@ namespace UNDI.Api.Endpoints.Dtos;
 public record TallyResponseItem(
     Guid CategoryId,
     string CategoryTitle,
+    string? RequiredGroup,
     List<TallyCandidateItem> Candidates);
 
 /// <summary>One candidate+vote-count within a TallyResponseItem.</summary>
@@ -32,6 +33,9 @@ public class TallyRow
 
     [Column("full_name")]
     public string FullName { get; set; } = string.Empty;
+
+    [Column("required_group")]
+    public string? RequiredGroup { get; set; }
 
     [Column("votes")]
     public int Votes { get; set; }

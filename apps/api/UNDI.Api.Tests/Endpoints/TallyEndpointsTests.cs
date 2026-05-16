@@ -122,6 +122,67 @@ public sealed class TallyEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetTally_ReturnsRequiredGroup_PerCategory()
+    {
+        // Arrange
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "test-token");
+
+        await using var ctx = _factory.CreateDbContext();
+
+        // Seed election with 2 categories: one with required_group, one without
+        var seed = await SeedHelper.SeedElectionWithBallot(ctx, categoryCount: 2, candidateCount: 1);
+
+        // Set category[0] to required_group = "M", leave category[1] as null
+        var cat0 = await ctx.Categories.FindAsync(seed.CategoryIds[0]);
+        cat0!.RequiredGroup = "M";
+        await ctx.SaveChangesAsync();
+
+        // Add one accepted cell for each category so both appear in the tally
+        var ballot = await ctx.Ballots.FindAsync(seed.BallotId);
+        for (int i = 0; i < 2; i++)
+        {
+            ctx.BallotCells.Add(new()
+            {
+                BallotId = ballot!.Id,
+                CategoryId = seed.CategoryIds[i],
+                RawOcrText = "Candidate 1",
+                SuggestedCandidateId = seed.CandidateIds[0],
+                Confidence = 0.95m,
+                Status = BallotCellStatus.Accepted,
+            });
+        }
+        await ctx.SaveChangesAsync();
+
+        // Act
+        var response = await client.GetAsync($"/api/elections/{seed.ElectionId}/tally");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var body = await response.Content.ReadAsStringAsync();
+        var json = JsonDocument.Parse(body);
+        var tallyItems = json.RootElement.EnumerateArray().ToList();
+        tallyItems.Should().HaveCount(2);
+
+        // Category with required_group = "M"
+        var catWithGroup = tallyItems.FirstOrDefault(t =>
+            t.TryGetProperty("category_id", out var cid) &&
+            cid.GetGuid() == seed.CategoryIds[0]);
+        catWithGroup.TryGetProperty("required_group", out var rg).Should().BeTrue(
+            "required_group must be present in the wire response");
+        rg.GetString().Should().Be("M");
+
+        // Category with required_group = null
+        var catWithNull = tallyItems.FirstOrDefault(t =>
+            t.TryGetProperty("category_id", out var cid) &&
+            cid.GetGuid() == seed.CategoryIds[1]);
+        catWithNull.TryGetProperty("required_group", out var rgNull).Should().BeTrue(
+            "required_group must be present even when null");
+        rgNull.ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task GetTally_Returns200_WithCategoryGroups()
     {
         // Arrange

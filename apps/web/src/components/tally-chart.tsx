@@ -10,11 +10,10 @@ import type { TallyCategoryItem } from '@/lib/api';
 // 1.4.11 (non-text contrast ≥3:1 against white) and most pass 4.5:1.
 // Recharts <Bar fill> accepts CSS colour strings, not Tailwind class names.
 //
-// Note on required_group: the 3.10 TallyResponseItem DTO exposes category_id
-// and category_title but NOT required_group. Without amending 3.10 (out of
-// scope for this cycle) we cannot map one colour per group. We use one colour
-// per category instead — each chart gets a single stable fill derived from a
-// deterministic hash of category_id. See cycle 4.6 notes for the deviation.
+// Palette key (Cycle 3.10 amendment): when required_group is non-null, all
+// categories in the same group share the same palette slot so related
+// categories are visually grouped. When required_group is null the slot is
+// derived from category_id instead (original behaviour, stable fallback).
 // ---------------------------------------------------------------------------
 
 const CATEGORY_PALETTE: readonly string[] = [
@@ -31,15 +30,24 @@ const CATEGORY_PALETTE: readonly string[] = [
 /**
  * Deterministic hash of a string to a palette index.
  * Sums char codes mod palette length. Stable across renders and runtimes
- * (no randomness). Collision-acceptable for ≤50 categories: same bucket
- * appears only in different charts, never within the same chart.
+ * (no randomness). Collision-acceptable for ≤50 categories.
  */
-function categoryColour(categoryId: string): string {
+function hashToIndex(key: string): number {
   let hash = 0;
-  for (let i = 0; i < categoryId.length; i++) {
-    hash += categoryId.charCodeAt(i);
+  for (let i = 0; i < key.length; i++) {
+    hash += key.charCodeAt(i);
   }
-  return CATEGORY_PALETTE[hash % CATEGORY_PALETTE.length];
+  return hash % CATEGORY_PALETTE.length;
+}
+
+/**
+ * Resolve colour for a category.
+ * Bucket by required_group when present; fall back to category_id otherwise.
+ * This ensures all categories that share a required_group get the same colour.
+ */
+function categoryColour(categoryId: string, requiredGroup: string | null | undefined): string {
+  const key = requiredGroup != null ? requiredGroup : categoryId;
+  return CATEGORY_PALETTE[hashToIndex(key)];
 }
 
 interface TallyChartProps {
@@ -47,9 +55,9 @@ interface TallyChartProps {
 }
 
 export function TallyChart({ category }: TallyChartProps) {
-  const { category_id, category_title, candidates } = category;
+  const { category_id, category_title, required_group, candidates } = category;
 
-  const colour = categoryColour(category_id);
+  const colour = categoryColour(category_id, required_group);
 
   const data = candidates.map((c) => ({
     name: c.full_name,
@@ -65,6 +73,7 @@ export function TallyChart({ category }: TallyChartProps) {
         <span
           className="inline-block w-3 h-3 rounded-sm flex-shrink-0"
           style={{ backgroundColor: colour }}
+          data-testid="colour-swatch"
           aria-hidden="true"
         />
         {category_title}

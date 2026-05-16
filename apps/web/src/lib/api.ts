@@ -332,6 +332,7 @@ export async function deleteCandidate(candidateId: string): Promise<void> {
 export interface TallyCategoryItem {
   category_id: string;
   category_title: string;
+  required_group: string | null;
   candidates: { candidate_id: string; full_name: string; votes: number }[];
 }
 
