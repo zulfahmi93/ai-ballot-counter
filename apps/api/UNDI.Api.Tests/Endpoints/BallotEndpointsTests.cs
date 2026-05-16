@@ -99,6 +99,38 @@ public sealed class BallotEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UploadBallot_Body21MB_Returns413()
+    {
+        // Arrange
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "test-token");
+
+        await using var ctx = _factory.CreateDbContext();
+        var seed = await SeedHelper.SeedElection(ctx);
+
+        // Build a 21MB payload — one byte over the 20MB server cap.
+        // Kestrel's MaxRequestBodySize (or the equivalent middleware enforcement)
+        // must reject this before the multipart binder reads the body.
+        var imageBytes = new byte[21 * 1024 * 1024];
+        imageBytes[0] = 0xFF;
+        imageBytes[1] = 0xD8;
+        imageBytes[2] = 0xFF; // JPEG magic so server-side validation isn't the cause.
+
+        using var content = new MultipartFormDataContent();
+        var imagePart = new ByteArrayContent(imageBytes);
+        imagePart.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        content.Add(imagePart, "image", "huge.jpg");
+
+        // Act
+        var response = await client.PostAsync(
+            $"/api/elections/{seed.ElectionId}/ballots",
+            content);
+
+        // Assert: server returns 413 Payload Too Large.
+        response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+    }
+
+    [Fact]
     public async Task GetCells_Returns200_WithCellsArray()
     {
         // Arrange

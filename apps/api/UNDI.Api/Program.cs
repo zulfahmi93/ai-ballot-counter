@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UNDI.Api.Endpoints;
@@ -13,7 +14,19 @@ using UNDI.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Mirror the 20MB client-side gate (apps/web/src/hooks/use-ballot-upload.ts).
+// Bodies larger than this are rejected with 413 before the multipart binder reads them.
+const long MaxRequestBodyBytes = 20L * 1024 * 1024;
+
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
+builder.WebHost.ConfigureKestrel(opts =>
+{
+    opts.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
+});
+builder.Services.Configure<FormOptions>(opts =>
+{
+    opts.MultipartBodyLengthLimit = MaxRequestBodyBytes;
+});
 builder.Services.AddOpenApi();
 
 // System-wide snake_case JSON (architect §2)
@@ -101,6 +114,26 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+// Enforce body-size cap before any heavier middleware runs.
+// Kestrel ConfigureKestrel handles this in production, but TestServer (used by
+// WebApplicationFactory in integration tests) does not honour Kestrel limits —
+// so we short-circuit on Content-Length and also set the per-request feature
+// for non-Content-Length transports (chunked encoding).
+app.Use(async (context, next) =>
+{
+    if (context.Request.ContentLength is long len && len > MaxRequestBodyBytes)
+    {
+        context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+        return;
+    }
+    var feature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+    if (feature is { IsReadOnly: false })
+    {
+        feature.MaxRequestBodySize = MaxRequestBodyBytes;
+    }
+    await next();
+});
 
 if (app.Environment.IsDevelopment())
 {

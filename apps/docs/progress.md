@@ -86,4 +86,5 @@ One-session sweep closing all open follow-ups in [plan-001.md §Cycle follow-ups
 
 | Item | Description | Shipped |
 |---|---|---|
-| 1 | 4.3 NIT — Delete-failure error banner | `<hash-1>` |
+| 1 | 4.3 NIT — Delete-failure error banner | `175c0be` |
+| 2 | 4.4 follow-up — Kestrel 20MB body cap + 413 RED | `<hash-2>` |
