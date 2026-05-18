@@ -212,7 +212,7 @@ curl -i https://undi.example.com/ | grep -i strict-transport-security
 
 ## 8. Rollback (if deployment fails)
 
-Revert infra config to the previous cycle's commit SHA and redeploy. Cycle SHAs are tracked in `apps/docs/progress.md` (e.g. cycle 5-prep shipped as `ceb51e9`).
+Revert infra config to the previous cycle's commit SHA and redeploy. Cycle SHAs are tracked in `docs/progress.md` (e.g. cycle 5-prep shipped as `ceb51e9`).
 
 ```bash
 # On server, as undi
@@ -221,7 +221,7 @@ cd ~/ballot-counter
 # Check current commit
 git log --oneline -1
 
-# Look up the previous cycle's commit SHA from apps/docs/progress.md
+# Look up the previous cycle's commit SHA from docs/progress.md
 # (no git tags are created per cycle — SHAs are the source of truth)
 PREV_SHA=ceb51e9  # example: cycle 5-prep
 

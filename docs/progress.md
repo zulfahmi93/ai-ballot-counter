@@ -1,6 +1,6 @@
 # UNDI — Plan-002 Progress Tracker
 
-**Plan:** [plan-002.md](plan-002.md) • **Playbook:** [../../.claude/CYCLE_PLAYBOOK.md](../../.claude/CYCLE_PLAYBOOK.md) • **Archive:** [archive/plan-001/](archive/plan-001/)
+**Plan:** [plan-002.md](plan-002.md) • **Rules:** [../../../.claude/rules/](../../../.claude/rules/) • **Archive:** [archive/plan-001/](archive/plan-001/)
 
 ## Status
 
