@@ -6,6 +6,8 @@
 
 Plan-002 covers post-MVP follow-ups deferred from plan-001 plus the navigation glue plan-001 never specced. Six cycles total. Order is intentional: §002.1 lands first because without nav glue the rest of plan-002 ships into a UI users can't reach (chicken-and-egg: `/elections` is a stub, `/elections/new` requires `?template_id=`, `/import` requires `?election_id=` — no surface today threads a user through). §§002.2–002.4 close OPEN rows from `docs/archive/plan-001/plan-001.md` §"Cycle follow-ups" (4.5 bbox overlay, 4.5 `mark_rosak`, 6.4 xlsx roster confirmation). §002.5 closes the Phase 5 deploy follow-up from cycle 3.10 §"Open follow-ups" (Supabase Storage bucket policy + `image_url` template). §002.6 is the Phase 5 ops hardening sweep — image-registry pinning, per-cycle git tags, healthcheck-cascade tuning — surfaced post-MVP.
 
+End-to-end wizard onboarding (front-door product UX rewrite) is its own plan — see [`plan-003.md`](plan-003.md). Drafted in parallel; cycles start only after plan-002 ships. Plan-003 cycles 003.15 (side-by-side review) + 003.10–13 (bulk upload + counting) depend on plan-002 cycles 002.2 (bbox), 002.3 (`mark_rosak`), and 002.5 (storage bucket policy) — so plan-002 must complete first.
+
 ---
 
 ## Stack
@@ -22,27 +24,43 @@ Per-cycle model + agent rows below follow the `docs/archive/plan-001/plan-001.md
 
 ---
 
-### CYCLE 002.1 — Navigation + onboarding flow
+### CYCLE 002.1 — Navigation glue
 
-**Primary:** `react-expert` | **Architecture review:** required (opus, onboarding-flow scope + nav surface design) | **Closes:** new gap surfaced post-MVP (no `docs/archive/plan-001/plan-001.md` row).
+**Primary:** `react-expert` | **Architecture review:** required (opus, nav-surface micro-decision: header tabs vs sidebar for `/elections/[id]/*`; locks 4-route pattern. Wizard onboarding moved to `plan-003.md`) | **Closes:** new gap surfaced post-MVP (no `docs/archive/plan-001/plan-001.md` row).
 
-**Scope TBD — owner will expand onboarding flow detail in a later iteration before RED.** Skeleton covers: root `/` redirect (unauth → `/login`, auth → `/elections`), `/elections` list page (template picker + "New election" CTA threading `?template_id=`), cross-links between `/elections/[id]/{candidates,upload,review,tally}` (sidebar or header tabs — UX decision deferred to architect pass), `/import` reachable from elections list with `?election_id=` pre-filled.
+Scope: root `/` redirect (unauth → `/login`, auth → `/elections`); `/elections` page cross-links to `/elections/[id]/{candidates,upload,review,tally}` via tab nav (header tabs vs sidebar — architect locks); `/import` reachable from `/elections` via "Import roster" entry-point per row (threads `?election_id=`). **Wizard / onboarding flow is plan-003 — out of scope here.** This cycle's only job is to make the existing plan-001 routes navigable end-to-end so plan-002 §§002.2–002.6 can be manually tested.
 
 RED (`haiku` - `react-expert`):
 ```tsx
-// app/__tests__/root-redirect.test.tsx — placeholder
+// app/__tests__/root-redirect.test.tsx
 test('unauthenticated / redirects to /login', async () => {
   const res = await fetch('http://localhost:3000/', { redirect: 'manual' });
   expect(res.status).toBe(307);
   expect(res.headers.get('location')).toMatch(/\/login$/);
 });
+
+// app/elections/[id]/__tests__/tab-nav.test.tsx
+test('election detail layout renders tab links to all 4 sub-routes', () => {
+  render(<ElectionDetailLayout params={{ id: 'el-1' }} />);
+  ['candidates', 'upload', 'review', 'tally'].forEach((tab) => {
+    expect(screen.getByRole('link', { name: new RegExp(tab, 'i') }))
+      .toHaveAttribute('href', `/elections/el-1/${tab}`);
+  });
+});
+
+// app/elections/__tests__/import-entry.test.tsx
+test('elections list row exposes "Import roster" entry-point with election_id', async () => {
+  render(<ElectionsListPage />);
+  const link = await screen.findByRole('link', { name: /import roster/i });
+  expect(link).toHaveAttribute('href', expect.stringMatching(/^\/import\?election_id=/));
+});
 ```
 
-GREEN (`sonnet` - `react-expert`): root `page.tsx` server-side auth check → `redirect('/login' | '/elections')`; `/elections/page.tsx` list query + template picker; cross-link nav surface per architect §.
+GREEN (`sonnet` - `react-expert`): root `page.tsx` server-side auth check → `redirect('/login' | '/elections')`; `ElectionsTabNav` component on `/elections/[id]/*` shared layout; `/elections` list row enriched with "Import roster" link threading `?election_id=`.
 
-REVIEW (`haiku` - `code-reviewer`): root redirect status code; list page loading + empty states; cross-link active-route highlighting; no broken `?param=` threading between routes.
+REVIEW (`haiku` - `code-reviewer`): root redirect status code; active-tab highlight correct; `?param=` threading preserved on tab switch; aria labels on tab links; no broken routes from list rows.
 
-REFACTOR (`sonnet` - `react-expert`): apply review; nav surface extracted to shared component if used by ≥ 3 routes.
+REFACTOR (`sonnet` - `react-expert`): apply review; extract `ElectionsTabNav` to shared component if used by ≥ 3 routes.
 
 ---
 
