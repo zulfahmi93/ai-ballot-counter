@@ -266,7 +266,7 @@ cycles:
         feat(api,web,ocr): cycle 004.1 — sentry
         ```
 
-        Stage: `apps/api/UNDI.Api/Telemetry/SentryConfig.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Telemetry/SentryConfigTests.cs`, `apps/web/sentry.client.config.ts`, `apps/web/sentry.server.config.ts`, `apps/web/sentry.edge.config.ts`, `apps/web/instrumentation.ts`, `apps/web/next.config.ts` (wrap), `apps/web/package.json` (extend — `build:upload-sourcemaps`), `apps/web/__tests__/sentry-scrub.test.ts`, `services/ocr/main.py` (extend), `services/ocr/sentry_filter.py`, `services/ocr/tests/test_sentry_filter.py`, `scripts/deploy.sh` (or `dev.sh` extension), `.env.example` (extend), `docs/plan-004.yaml`, `docs/cycles/004.1.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Telemetry/SentryConfig.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Telemetry/SentryConfigTests.cs`, `apps/web/sentry.client.config.ts`, `apps/web/sentry.server.config.ts`, `apps/web/sentry.edge.config.ts`, `apps/web/instrumentation.ts`, `apps/web/next.config.ts` (wrap), `apps/web/package.json` (extend — `build:upload-sourcemaps`), `apps/web/__tests__/sentry-scrub.test.ts`, `services/ocr/main.py` (extend), `services/ocr/sentry_filter.py`, `services/ocr/tests/test_sentry_filter.py`, `scripts/deploy.sh` (or `dev.sh` extension), `.env.example` (extend), `docs/plan-004.yaml`, `docs/cycles/004.1.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.1 commit hash`.
 
@@ -380,7 +380,7 @@ cycles:
         feat(web): cycle 004.2 — error boundary
         ```
 
-        Stage: `apps/web/app/error.tsx`, `apps/web/components/ErrorBoundary.tsx`, `apps/web/components/OfflineBanner.tsx`, `apps/web/app/layout.tsx` (extend), `apps/web/__tests__/error-boundary.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.2.md`. Drop unchanged files.
+        Stage: `apps/web/app/error.tsx`, `apps/web/components/ErrorBoundary.tsx`, `apps/web/components/OfflineBanner.tsx`, `apps/web/app/layout.tsx` (extend), `apps/web/__tests__/error-boundary.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.2.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.2 commit hash`.
 
@@ -492,7 +492,7 @@ cycles:
         feat(web): cycle 004.3 — loading skeletons
         ```
 
-        Stage: 6 × `apps/web/app/*/loading.tsx`, optional `apps/web/components/skeletons/SkeletonRow.tsx`, `apps/web/__tests__/loading-skeletons.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.3.md`. Drop unchanged files.
+        Stage: 6 × `apps/web/app/*/loading.tsx`, optional `apps/web/components/skeletons/SkeletonRow.tsx`, `apps/web/__tests__/loading-skeletons.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.3.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.3 commit hash`.
 
@@ -622,7 +622,7 @@ cycles:
         2. `.claude/rules/*`.
         3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
-        5. `docs/cycles/003.20.md` — current jobs dashboard contract.
+        5. `docs/cycles/003.20.yaml` — current jobs dashboard contract.
         6. `apps/web/app/elections/page.tsx`.
         7. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — existing list endpoint.
         8. `apps/api/UNDI.Api/Models/` — confirm `CountingStatus` enum values.
@@ -657,7 +657,7 @@ cycles:
         feat(api,web): cycle 004.4 — jobs filter
         ```
 
-        Stage: `apps/web/app/elections/page.tsx` (extend), `apps/web/components/jobs/JobsFilter.tsx`, `apps/web/components/jobs/JobsSearchInput.tsx`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Endpoints/ElectionListTests.cs`, `apps/web/__tests__/jobs-filter.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.4.md`. Drop unchanged files.
+        Stage: `apps/web/app/elections/page.tsx` (extend), `apps/web/components/jobs/JobsFilter.tsx`, `apps/web/components/jobs/JobsSearchInput.tsx`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Endpoints/ElectionListTests.cs`, `apps/web/__tests__/jobs-filter.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.4.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.4 commit hash`.
 
@@ -817,9 +817,9 @@ cycles:
         2. `.claude/rules/*` (esp. §Security tier).
         3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
-        5. `docs/cycles/003.13.md` — resume token shape (verify no claim/path collision with share token).
-        6. `docs/cycles/003.16.md` — finalise contract (share token issued from finalised election).
-        7. `docs/cycles/003.9.md` — rate-limit middleware (reused on share endpoint).
+        5. `docs/cycles/003.13.yaml` — resume token shape (verify no claim/path collision with share token).
+        6. `docs/cycles/003.16.yaml` — finalise contract (share token issued from finalised election).
+        7. `docs/cycles/003.9.yaml` — rate-limit middleware (reused on share endpoint).
         8. `apps/api/UNDI.Api/Auth/ResumeTokenService.cs` — pattern to model `ShareTokenService` after.
         9. `apps/api/UNDI.Api/Endpoints/` — endpoint group registration convention.
         10. `supabase/migrations/` — pick next migration number.
@@ -864,7 +864,7 @@ cycles:
         feat(api,web): cycle 004.5 — public share
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/ShareEndpoints.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — issue endpoint), `apps/api/UNDI.Api/Auth/ShareTokenService.cs`, `apps/api/UNDI.Api/Models/RevokedShareToken.cs`, `apps/api/UNDI.Api/Models/PublicShareDto.cs`, `apps/api/UNDI.Api/Program.cs` (extend — endpoint + rate-limit policy), `apps/api/UNDI.Api.Tests/Endpoints/ShareEndpointsTests.cs`, `apps/web/app/share/[token]/page.tsx`, `apps/web/app/share/[token]/layout.tsx`, `apps/web/__tests__/share-page.test.tsx`, `supabase/migrations/00X_revoked_share_tokens.sql`, `docs/plan-004.yaml`, `docs/cycles/004.5.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/ShareEndpoints.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — issue endpoint), `apps/api/UNDI.Api/Auth/ShareTokenService.cs`, `apps/api/UNDI.Api/Models/RevokedShareToken.cs`, `apps/api/UNDI.Api/Models/PublicShareDto.cs`, `apps/api/UNDI.Api/Program.cs` (extend — endpoint + rate-limit policy), `apps/api/UNDI.Api.Tests/Endpoints/ShareEndpointsTests.cs`, `apps/web/app/share/[token]/page.tsx`, `apps/web/app/share/[token]/layout.tsx`, `apps/web/__tests__/share-page.test.tsx`, `supabase/migrations/00X_revoked_share_tokens.sql`, `docs/plan-004.yaml`, `docs/cycles/004.5.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.5 commit hash`.
 
@@ -966,7 +966,7 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/003.1.md` (landing page CTAs — Try-demo joins) + `docs/cycles/003.15.md` (review screen — demo lands here).
+        6. `docs/cycles/003.1.yaml` (landing page CTAs — Try-demo joins) + `docs/cycles/003.15.yaml` (review screen — demo lands here).
         7. `apps/web/app/page.tsx` — landing source.
         8. `apps/web/app/elections/[id]/review/page.tsx` — review structure to model demo against.
 
@@ -993,7 +993,7 @@ cycles:
         feat(web): cycle 004.6 — demo mode
         ```
 
-        Stage: `apps/web/app/demo/page.tsx`, `apps/web/lib/demo/fixtures.ts`, `apps/web/components/demo/DemoBanner.tsx`, `apps/web/public/demo/sample-1.jpg`, `apps/web/public/demo/sample-2.jpg`, `apps/web/public/demo/sample-3.jpg`, `apps/web/app/page.tsx` (extend), `apps/web/__tests__/demo.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.6.md`. Drop unchanged files.
+        Stage: `apps/web/app/demo/page.tsx`, `apps/web/lib/demo/fixtures.ts`, `apps/web/components/demo/DemoBanner.tsx`, `apps/web/public/demo/sample-1.jpg`, `apps/web/public/demo/sample-2.jpg`, `apps/web/public/demo/sample-3.jpg`, `apps/web/app/page.tsx` (extend), `apps/web/__tests__/demo.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.6.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.6 commit hash`.
 
@@ -1139,7 +1139,7 @@ cycles:
         feat(api,web,ocr): cycle 004.7 — healthcheck
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/HealthEndpoints.cs`, `apps/api/UNDI.Api/Program.cs` (extend — single endpoint group registration line), `apps/api/UNDI.Api.Tests/Endpoints/HealthEndpointsTests.cs`, `services/ocr/main.py` (extend), `services/ocr/tests/test_healthz.py`, `apps/web/app/healthz/route.ts`, `apps/web/__tests__/healthz.test.ts`, `scripts/deploy.sh` (extend — set BUILD_VERSION / OCR_VERSION / NEXT_PUBLIC_GIT_SHA from `git rev-parse --short HEAD`), `docs/plan-004.yaml`, `docs/cycles/004.7.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/HealthEndpoints.cs`, `apps/api/UNDI.Api/Program.cs` (extend — single endpoint group registration line), `apps/api/UNDI.Api.Tests/Endpoints/HealthEndpointsTests.cs`, `services/ocr/main.py` (extend), `services/ocr/tests/test_healthz.py`, `apps/web/app/healthz/route.ts`, `apps/web/__tests__/healthz.test.ts`, `scripts/deploy.sh` (extend — set BUILD_VERSION / OCR_VERSION / NEXT_PUBLIC_GIT_SHA from `git rev-parse --short HEAD`), `docs/plan-004.yaml`, `docs/cycles/004.7.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.7 commit hash`.
 
@@ -1270,9 +1270,9 @@ cycles:
         5. `infra/caddy/Caddyfile` — global header insertion point.
         6. `apps/api/UNDI.Api/Program.cs` — middleware pipeline order.
         7. `apps/web/next.config.ts` — confirm Next.js middleware not already in use.
-        8. `docs/cycles/004.1.md` — Sentry beacon host (CSP allow-list).
-        9. `docs/cycles/004.15.md` — R2 host pattern (CSP allow-list).
-        10. `docs/cycles/003.9.md` — Turnstile script src (CSP allow-list).
+        8. `docs/cycles/004.1.yaml` — Sentry beacon host (CSP allow-list).
+        9. `docs/cycles/004.15.yaml` — R2 host pattern (CSP allow-list).
+        10. `docs/cycles/003.9.yaml` — Turnstile script src (CSP allow-list).
 
         Architecture review: **REQUIRED (opus)** — CSP allow-list per Q4 + COEP `credentialless` vs `require-corp` + camera permission via Permissions-Policy + HSTS preload commitment + edge vs app-layer split + nonce generation strategy. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
 
@@ -1312,7 +1312,7 @@ cycles:
         feat(api,web,infra): cycle 004.8 — sec headers
         ```
 
-        Stage: `infra/caddy/Caddyfile` (extend), `apps/web/middleware.ts`, `apps/web/lib/csp.ts`, `apps/api/UNDI.Api/Middleware/SecurityHeadersMiddleware.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Middleware/SecurityHeadersTests.cs`, `apps/web/__tests__/csp.test.ts`, `docs/plan-004.yaml`, `docs/cycles/004.8.md` (with §Threat model + HSTS preload follow-up). Drop unchanged files.
+        Stage: `infra/caddy/Caddyfile` (extend), `apps/web/middleware.ts`, `apps/web/lib/csp.ts`, `apps/api/UNDI.Api/Middleware/SecurityHeadersMiddleware.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Middleware/SecurityHeadersTests.cs`, `apps/web/__tests__/csp.test.ts`, `docs/plan-004.yaml`, `docs/cycles/004.8.yaml` (with §Threat model + HSTS preload follow-up). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.8 commit hash`.
 
@@ -1404,7 +1404,7 @@ cycles:
         3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
         5. `apps/web/app/error.tsx` — current (post-004.2). Extension target.
-        6. `docs/cycles/004.1.md` — Sentry capture pattern (post-004.1, already merged).
+        6. `docs/cycles/004.1.yaml` — Sentry capture pattern (post-004.1, already merged).
 
         Architecture review: **none** — visual polish on existing convention. Document skip in cycle notes §"Architect skip rationale".
 
@@ -1426,7 +1426,7 @@ cycles:
         feat(web): cycle 004.9 — 404 / 500 pages
         ```
 
-        Stage: `apps/web/app/not-found.tsx`, `apps/web/app/error.tsx` (extend), `apps/web/public/illustrations/*.svg`, `apps/web/__tests__/error-pages.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.9.md`. Drop unchanged files.
+        Stage: `apps/web/app/not-found.tsx`, `apps/web/app/error.tsx` (extend), `apps/web/public/illustrations/*.svg`, `apps/web/__tests__/error-pages.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.9.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.9 commit hash`.
 
@@ -1559,7 +1559,7 @@ cycles:
         2. `.claude/rules/*` (esp. §Security tier).
         3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
-        5. `docs/cycles/004.15.md` — `IObjectStore` interface contract.
+        5. `docs/cycles/004.15.yaml` — `IObjectStore` interface contract.
         6. `apps/api/UNDI.Api/Storage/IObjectStore.cs`.
         7. `apps/api/UNDI.Api/Program.cs` — `AddHostedService` registration point.
         8. `supabase/migrations/` — pick next migration number.
@@ -1602,7 +1602,7 @@ cycles:
         feat(api): cycle 004.10 — image retention
         ```
 
-        Stage: `apps/api/UNDI.Api/Workers/StorageCleanupWorker.cs`, `apps/api/UNDI.Api/Models/PendingStorageDeletion.cs`, `apps/api/UNDI.Api/Program.cs` (extend — `AddHostedService<StorageCleanupWorker>`), `apps/api/UNDI.Api.Tests/Workers/StorageCleanupWorkerTests.cs`, `supabase/migrations/00X_pending_storage_deletions.sql`, `docs/plan-004.yaml`, `docs/cycles/004.10.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Workers/StorageCleanupWorker.cs`, `apps/api/UNDI.Api/Models/PendingStorageDeletion.cs`, `apps/api/UNDI.Api/Program.cs` (extend — `AddHostedService<StorageCleanupWorker>`), `apps/api/UNDI.Api.Tests/Workers/StorageCleanupWorkerTests.cs`, `supabase/migrations/00X_pending_storage_deletions.sql`, `docs/plan-004.yaml`, `docs/cycles/004.10.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.10 commit hash`.
 
@@ -1750,7 +1750,7 @@ cycles:
         feat(api): cycle 004.11 — stale sweeper
         ```
 
-        Stage: `apps/api/UNDI.Api/Workers/StaleJobSweeperWorker.cs`, `apps/api/UNDI.Api/Program.cs` (extend — additive line; resolve Program.cs conflict at merge time per §Merge protocol), `apps/api/UNDI.Api/Models/Election.cs` (extend — add `failed_reason` field if absent), `supabase/migrations/00X_election_failed_reason.sql` (if column missing), `apps/api/UNDI.Api.Tests/Workers/StaleJobSweeperWorkerTests.cs`, `.env.example` (extend — STALE_JOB_TIMEOUT_SECONDS), `docs/plan-004.yaml`, `docs/cycles/004.11.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Workers/StaleJobSweeperWorker.cs`, `apps/api/UNDI.Api/Program.cs` (extend — additive line; resolve Program.cs conflict at merge time per §Merge protocol), `apps/api/UNDI.Api/Models/Election.cs` (extend — add `failed_reason` field if absent), `supabase/migrations/00X_election_failed_reason.sql` (if column missing), `apps/api/UNDI.Api.Tests/Workers/StaleJobSweeperWorkerTests.cs`, `.env.example` (extend — STALE_JOB_TIMEOUT_SECONDS), `docs/plan-004.yaml`, `docs/cycles/004.11.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.11 commit hash`.
 
@@ -1874,7 +1874,7 @@ cycles:
         feat(web): cycle 004.12 — toast layer
         ```
 
-        Stage: `apps/web/components/ui/sonner.tsx`, `apps/web/lib/toast.ts`, `apps/web/app/layout.tsx` (extend — Toaster mount), 8 sweep target files (extend — replace ad-hoc patterns with shared helper), `apps/web/__tests__/toast.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.12.md`. Drop unchanged files.
+        Stage: `apps/web/components/ui/sonner.tsx`, `apps/web/lib/toast.ts`, `apps/web/app/layout.tsx` (extend — Toaster mount), 8 sweep target files (extend — replace ad-hoc patterns with shared helper), `apps/web/__tests__/toast.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.12.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.12 commit hash`.
 
@@ -1986,7 +1986,7 @@ cycles:
         feat(web): cycle 004.13 — empty states
         ```
 
-        Stage: `apps/web/components/EmptyState.tsx`, `apps/web/components/illustrations/*.svg` (or inline), 5 per-screen file extensions, `apps/web/__tests__/empty-state.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.13.md`. Drop unchanged files.
+        Stage: `apps/web/components/EmptyState.tsx`, `apps/web/components/illustrations/*.svg` (or inline), 5 per-screen file extensions, `apps/web/__tests__/empty-state.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.13.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.13 commit hash`.
 
@@ -2109,7 +2109,7 @@ cycles:
         feat(web): cycle 004.14 — og meta
         ```
 
-        Stage: `apps/web/app/page.tsx` (extend metadata), `apps/web/app/share/[token]/page.tsx` (extend generateMetadata), `apps/web/app/demo/page.tsx` (extend metadata), `apps/web/lib/metadata.ts`, `apps/web/public/og/landing.png`, `apps/web/public/og/share-default.png`, `apps/web/public/og/demo.png`, `apps/web/__tests__/metadata.test.tsx`, `.env.example` (extend if needed), `docs/plan-004.yaml`, `docs/cycles/004.14.md`. Drop unchanged files.
+        Stage: `apps/web/app/page.tsx` (extend metadata), `apps/web/app/share/[token]/page.tsx` (extend generateMetadata), `apps/web/app/demo/page.tsx` (extend metadata), `apps/web/lib/metadata.ts`, `apps/web/public/og/landing.png`, `apps/web/public/og/share-default.png`, `apps/web/public/og/demo.png`, `apps/web/__tests__/metadata.test.tsx`, `.env.example` (extend if needed), `docs/plan-004.yaml`, `docs/cycles/004.14.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.14 commit hash`.
 
@@ -2268,8 +2268,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier).
         4. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/archive/plan-001/cycles/2.5.md` + `docs/cycles/002.5.md` — current Supabase Storage bucket policy + path conventions.
-        7. `docs/cycles/003.12.md` (bulk upload contract — idempotency key) + `docs/cycles/003.18.md` + `docs/cycles/003.22.md` (capture pipeline + retry).
+        6. `docs/archive/plan-001/cycles/2.5.yaml` + `docs/cycles/002.5.yaml` — current Supabase Storage bucket policy + path conventions.
+        7. `docs/cycles/003.12.yaml` (bulk upload contract — idempotency key) + `docs/cycles/003.18.yaml` + `docs/cycles/003.22.yaml` (capture pipeline + retry).
         8. `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` — existing upload + recount endpoints; new presigned URL endpoints join this file.
         9. `apps/api/UNDI.Api/Program.cs` — register `IObjectStore` DI.
         10. `apps/web/components/upload/BulkUploadProgress.tsx` + `apps/web/components/capture/CapturePipeline.tsx` — upload paths to migrate.
@@ -2319,7 +2319,7 @@ cycles:
         feat(api,web,ocr): cycle 004.15 — R2 storage
         ```
 
-        Stage: `apps/api/UNDI.Api/Storage/IObjectStore.cs`, `apps/api/UNDI.Api/Storage/R2ObjectStore.cs`, `apps/api/UNDI.Api/Storage/Serilog/SecretDestructuringPolicy.cs` (or similar logging filter), `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (extend), `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Storage/*Tests.cs`, `apps/web/components/upload/BulkUploadProgress.tsx` (extend), `apps/web/components/capture/CapturePipeline.tsx` (extend), `apps/web/lib/api.ts` (extend — upload-url + image-url client wrappers), `services/ocr/main.py` (extend), `services/ocr/tests/test_presigned_fetch.py`, `scripts/migrate-supabase-to-r2.py`, `scripts/tests/test_migrate_dry_run.py`, `infra/docker-compose.yml` (extend — remove Supabase Storage; nothing R2-specific to add since R2 is external), `.env.example` (extend), `docs/plan-004.yaml`, `docs/cycles/004.15.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Storage/IObjectStore.cs`, `apps/api/UNDI.Api/Storage/R2ObjectStore.cs`, `apps/api/UNDI.Api/Storage/Serilog/SecretDestructuringPolicy.cs` (or similar logging filter), `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (extend), `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Storage/*Tests.cs`, `apps/web/components/upload/BulkUploadProgress.tsx` (extend), `apps/web/components/capture/CapturePipeline.tsx` (extend), `apps/web/lib/api.ts` (extend — upload-url + image-url client wrappers), `services/ocr/main.py` (extend), `services/ocr/tests/test_presigned_fetch.py`, `scripts/migrate-supabase-to-r2.py`, `scripts/tests/test_migrate_dry_run.py`, `infra/docker-compose.yml` (extend — remove Supabase Storage; nothing R2-specific to add since R2 is external), `.env.example` (extend), `docs/plan-004.yaml`, `docs/cycles/004.15.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 004.15 commit hash`.
 

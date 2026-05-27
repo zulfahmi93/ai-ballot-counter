@@ -225,7 +225,7 @@ cycles:
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
         6. `apps/api/UNDI.Api/Program.cs` — current middleware ordering + DI; webhook map + Stripe registration join here.
         7. `apps/api/UNDI.Api/Endpoints/` — existing endpoint style (Minimal API conventions).
-        8. `docs/cycles/004.1.md` — Sentry config; webhook failures must surface as Sentry events (no secret in the event).
+        8. `docs/cycles/004.1.yaml` — Sentry config; webhook failures must surface as Sentry events (no secret in the event).
         9. `apps/api/UNDI.Api.Tests/` — existing Testcontainers Postgres fixture + `TestLogCapture` helper.
         10. `.env.example` — current env key conventions.
 
@@ -269,7 +269,7 @@ cycles:
         feat(api): cycle 005.1 — stripe webhook
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/StripeWebhookEndpoint.cs`, `IStripeEventHandler.cs`, `StubStripeEventHandler.cs`, `StripeWebhookEvent.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_stripe_webhook_event.sql`, `apps/api/UNDI.Api.Tests/Payments/StripeWebhookTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs`, `.env.example` (extend), `docs/plan-005.yaml`, `docs/cycles/005.1.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/StripeWebhookEndpoint.cs`, `IStripeEventHandler.cs`, `StubStripeEventHandler.cs`, `StripeWebhookEvent.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_stripe_webhook_event.sql`, `apps/api/UNDI.Api.Tests/Payments/StripeWebhookTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs`, `.env.example` (extend), `docs/plan-005.yaml`, `docs/cycles/005.1.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.1 commit hash`.
 
@@ -390,7 +390,7 @@ cycles:
         feat(web): cycle 005.2 — pricing page
         ```
 
-        Stage: `apps/web/lib/pricing.ts`, `apps/web/components/pricing/CostCalculator.tsx`, `apps/web/app/pricing/page.tsx`, `apps/web/**/__tests__/` (4 tests), `docs/plan-005.yaml`, `docs/cycles/005.2.md`. Drop unchanged files.
+        Stage: `apps/web/lib/pricing.ts`, `apps/web/components/pricing/CostCalculator.tsx`, `apps/web/app/pricing/page.tsx`, `apps/web/**/__tests__/` (4 tests), `docs/plan-005.yaml`, `docs/cycles/005.2.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.2 commit hash`.
 
@@ -501,7 +501,7 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/archive/plan-001/cycles/1.1.md` (pgTAP fixture pattern) + `1.2.md` (Testcontainers pattern) — reuse, do not reinvent.
+        6. `docs/archive/plan-001/cycles/1.1.yaml` (pgTAP fixture pattern) + `1.2.md` (Testcontainers pattern) — reuse, do not reinvent.
         7. `supabase/migrations/001_init.sql` + the latest migration — current schema for `profiles` / `elections` (FK targets) + migration numbering.
         8. `apps/api/UNDI.Api/Program.cs` — register `QuotaService` DI.
         9. `apps/api/UNDI.Api.Tests/` — Testcontainers Postgres fixture + seed helpers.
@@ -538,7 +538,7 @@ cycles:
         feat(db): cycle 005.3 — quota schema
         ```
 
-        Stage: `supabase/migrations/0XX_account_quota.sql`, `0XX_quota_consumption_ledger.sql`, `supabase/tests/` (pgTAP), `apps/api/UNDI.Api/Quota/QuotaService.cs`, `AccountQuota.cs`, `QuotaConsumptionLedger.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Quota/QuotaServiceTests.cs`, `docs/adr/` (new ADR), `docs/plan-005.yaml`, `docs/cycles/005.3.md`. Drop unchanged files.
+        Stage: `supabase/migrations/0XX_account_quota.sql`, `0XX_quota_consumption_ledger.sql`, `supabase/tests/` (pgTAP), `apps/api/UNDI.Api/Quota/QuotaService.cs`, `AccountQuota.cs`, `QuotaConsumptionLedger.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Quota/QuotaServiceTests.cs`, `docs/adr/` (new ADR), `docs/plan-005.yaml`, `docs/cycles/005.3.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.3 commit hash`.
 
@@ -650,9 +650,9 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §API cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.3.md` — `QuotaService` API (`FreeRemainingAsync`).
-        7. `docs/cycles/005.5.md` — `payment_status` semantics + the gate (quote is NOT gated — it is pre-payment).
-        8. `docs/cycles/005.2.md` — `lib/pricing.ts` constants to mirror.
+        6. `docs/cycles/005.3.yaml` — `QuotaService` API (`FreeRemainingAsync`).
+        7. `docs/cycles/005.5.yaml` — `payment_status` semantics + the gate (quote is NOT gated — it is pre-payment).
+        8. `docs/cycles/005.2.yaml` — `lib/pricing.ts` constants to mirror.
         9. `apps/web/lib/pricing.ts` — the constants the server must match.
         10. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — add `GET /quote`; owner-check convention.
 
@@ -686,7 +686,7 @@ cycles:
         feat(api): cycle 005.4 — quote endpoint
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/QuoteDto.cs`, `QuoteService.cs`, `PricingConstants.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Payments/QuoteTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.4.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/QuoteDto.cs`, `QuoteService.cs`, `PricingConstants.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Payments/QuoteTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.4.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.4 commit hash`.
 
@@ -822,8 +822,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/003.16.md` — finalise + dashboard + PDF contract (the surfaces being gated).
-        7. `docs/cycles/004.5.md` — public share endpoint (gains the gate).
+        6. `docs/cycles/003.16.yaml` — finalise + dashboard + PDF contract (the surfaces being gated).
+        7. `docs/cycles/004.5.yaml` — public share endpoint (gains the gate).
         8. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — dashboard / results / pdf / share routes + the election-update DTO (must NOT carry `payment_status`).
         9. `supabase/migrations/` — latest migration + `elections` table shape.
         10. `apps/api/UNDI.Api.Tests/` — Testcontainers fixture + `AuthedClient` / `UserBAuthedClient` helpers.
@@ -865,7 +865,7 @@ cycles:
         feat(api): cycle 005.5 — paywall gate
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/PaywallFilter.cs`, `supabase/migrations/0XX_election_payment_status.sql`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — apply filter + redact results), `ResultsDto.cs` (redact), `Election.cs` (add field), `apps/api/UNDI.Api.Tests/Payments/PaywallTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.5.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/PaywallFilter.cs`, `supabase/migrations/0XX_election_payment_status.sql`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — apply filter + redact results), `ResultsDto.cs` (redact), `Election.cs` (add field), `apps/api/UNDI.Api.Tests/Payments/PaywallTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.5.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.5 commit hash`.
 
@@ -959,9 +959,9 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.4.md` — quote DTO shape.
-        7. `docs/cycles/005.13.md` — the results-preview screen this banner mounts on.
-        8. `docs/cycles/004.12.md` — toast layer (use for error path if shipped).
+        6. `docs/cycles/005.4.yaml` — quote DTO shape.
+        7. `docs/cycles/005.13.yaml` — the results-preview screen this banner mounts on.
+        8. `docs/cycles/004.12.yaml` — toast layer (use for error path if shipped).
         9. `apps/web/components/` + `apps/web/lib/` — fetch helper + MSW test conventions.
 
         Architecture review: **REQUIRED (sonnet)** — CTA mount point + quote read + redirect mechanism (`window.location.assign`, no embedded Stripe.js) + loading/disabled states during session creation (no double-submit). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
@@ -991,7 +991,7 @@ cycles:
         feat(web): cycle 005.6 — unlock CTA
         ```
 
-        Stage: `apps/web/components/payments/UnlockResultsBanner.tsx`, `apps/web/lib/useQuote.ts`, `apps/web/lib/createCheckout.ts`, results-preview route (extend — mount banner), `apps/web/**/__tests__/` (4 tests), `docs/plan-005.yaml`, `docs/cycles/005.6.md`. Drop unchanged files.
+        Stage: `apps/web/components/payments/UnlockResultsBanner.tsx`, `apps/web/lib/useQuote.ts`, `apps/web/lib/createCheckout.ts`, results-preview route (extend — mount banner), `apps/web/**/__tests__/` (4 tests), `docs/plan-005.yaml`, `docs/cycles/005.6.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.6 commit hash`.
 
@@ -1135,10 +1135,10 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.1.md` — the webhook dispatcher + `StripeFixture` + idempotency store (register the real handler here).
-        7. `docs/cycles/005.4.md` — `QuoteService` (recompute the amount server-side).
-        8. `docs/cycles/005.3.md` — `QuotaService.RecordConsumptionAsync`.
-        9. `docs/cycles/005.5.md` — `payment_status` transition target.
+        6. `docs/cycles/005.1.yaml` — the webhook dispatcher + `StripeFixture` + idempotency store (register the real handler here).
+        7. `docs/cycles/005.4.yaml` — `QuoteService` (recompute the amount server-side).
+        8. `docs/cycles/005.3.yaml` — `QuotaService.RecordConsumptionAsync`.
+        9. `docs/cycles/005.5.yaml` — `payment_status` transition target.
         10. `apps/api/UNDI.Api/Payments/` — webhook endpoint, stub handler, dispatcher.
         11. `apps/api/UNDI.Api/Program.cs` — register `CheckoutCompletedHandler` + checkout endpoint.
 
@@ -1179,7 +1179,7 @@ cycles:
         feat(api): cycle 005.7 — checkout
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/CheckoutDto.cs`, `CheckoutEndpoint.cs`, `CheckoutService.cs`, `CheckoutCompletedHandler.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_payment.sql`, `apps/api/UNDI.Api.Tests/Payments/CheckoutTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — CheckoutCompleted params), `.env.example` (extend), `docs/plan-005.yaml`, `docs/cycles/005.7.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/CheckoutDto.cs`, `CheckoutEndpoint.cs`, `CheckoutService.cs`, `CheckoutCompletedHandler.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_payment.sql`, `apps/api/UNDI.Api.Tests/Payments/CheckoutTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — CheckoutCompleted params), `.env.example` (extend), `docs/plan-005.yaml`, `docs/cycles/005.7.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.7 commit hash`.
 
@@ -1263,8 +1263,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.4.md` — quote (polled for `paymentStatus`).
-        7. `docs/cycles/005.7.md` — success/cancel URL params Stripe returns.
+        6. `docs/cycles/005.4.yaml` — quote (polled for `paymentStatus`).
+        7. `docs/cycles/005.7.yaml` — success/cancel URL params Stripe returns.
         8. `apps/web/components/payments/` — `useQuote` to reuse.
 
         Architecture review: **REQUIRED (sonnet)** — success/cancel handling + bounded polling for eventual webhook consistency (maxPolls/pollMs props for testability + backoff + timer cleanup) + the timeout fallback. Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
@@ -1294,7 +1294,7 @@ cycles:
         feat(web): cycle 005.8 — checkout return
         ```
 
-        Stage: `apps/web/app/elections/[id]/checkout-return/page.tsx`, `apps/web/components/payments/CheckoutReturn.tsx`, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.8.md`. Drop unchanged files.
+        Stage: `apps/web/app/elections/[id]/checkout-return/page.tsx`, `apps/web/components/payments/CheckoutReturn.tsx`, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.8.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.8 commit hash`.
 
@@ -1399,7 +1399,7 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §API cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.7.md` — `CheckoutCompletedHandler` (extend) + `payment` table + `StripeFixture.CheckoutCompleted`.
+        6. `docs/cycles/005.7.yaml` — `CheckoutCompletedHandler` (extend) + `payment` table + `StripeFixture.CheckoutCompleted`.
         7. `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` — the handler to extend.
         8. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — add `GET /receipt`.
 
@@ -1430,7 +1430,7 @@ cycles:
         feat(api): cycle 005.9 — receipts
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (extend), `apps/api/UNDI.Api/Payments/ReceiptDto.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Payments/ReceiptTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — receipt params), `.env.example` (extend — STRIPE_AUTOMATIC_TAX), `docs/plan-005.yaml`, `docs/cycles/005.9.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (extend), `apps/api/UNDI.Api/Payments/ReceiptDto.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Payments/ReceiptTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — receipt params), `.env.example` (extend — STRIPE_AUTOMATIC_TAX), `docs/plan-005.yaml`, `docs/cycles/005.9.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.9 commit hash`.
 
@@ -1545,9 +1545,9 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.1.md` — dispatcher + idempotency + `StripeFixture`.
-        7. `docs/cycles/005.5.md` — `refunded` → 402 gate behavior.
-        8. `docs/cycles/005.7.md` — `payment` table + `payment_intent` linkage.
+        6. `docs/cycles/005.1.yaml` — dispatcher + idempotency + `StripeFixture`.
+        7. `docs/cycles/005.5.yaml` — `refunded` → 402 gate behavior.
+        8. `docs/cycles/005.7.yaml` — `payment` table + `payment_intent` linkage.
         9. `apps/api/UNDI.Api/Payments/` — dispatcher + stub + payment model.
 
         Architecture review: **REQUIRED (opus)** — `charge.refunded`→`refunded` transition + full vs partial handling + re-lock interaction with 005.5 + matching by payment_intent + idempotency. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
@@ -1584,7 +1584,7 @@ cycles:
         feat(api): cycle 005.10 — refund relock
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/ChargeRefundedHandler.cs`, `apps/api/UNDI.Api/Program.cs` (extend — register handler; if it conflicts with 005.12's Program.cs edit at merge, additive-include-both), `apps/api/UNDI.Api.Tests/Payments/RefundTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — ChargeRefunded), `docs/plan-005.yaml`, `docs/cycles/005.10.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/ChargeRefundedHandler.cs`, `apps/api/UNDI.Api/Program.cs` (extend — register handler; if it conflicts with 005.12's Program.cs edit at merge, additive-include-both), `apps/api/UNDI.Api.Tests/Payments/RefundTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — ChargeRefunded), `docs/plan-005.yaml`, `docs/cycles/005.10.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.10 commit hash`.
 
@@ -1675,7 +1675,7 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.7.md` — `CheckoutService` session creation + the grant guard (must key on `payment_status`, not amount sign).
+        6. `docs/cycles/005.7.yaml` — `CheckoutService` session creation + the grant guard (must key on `payment_status`, not amount sign).
         7. `apps/api/UNDI.Api/Payments/CheckoutService.cs` + `CheckoutCompletedHandler.cs`.
 
         Architecture review: **REQUIRED (sonnet)** — `allow_promotion_codes` vs pre-applied `discounts` + 100%-off reconciliation with the 005.7 grant guard + abuse limits (delegated to Stripe coupon config). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
@@ -1704,7 +1704,7 @@ cycles:
         feat(api): cycle 005.11 — promo codes
         ```
 
-        Stage: `apps/api/UNDI.Api/Payments/CheckoutService.cs` (extend), `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (confirm guard — likely no change), `apps/api/UNDI.Api.Tests/Payments/PromoTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.11.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Payments/CheckoutService.cs` (extend), `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (confirm guard — likely no change), `apps/api/UNDI.Api.Tests/Payments/PromoTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.11.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.11 commit hash`.
 
@@ -1808,8 +1808,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §API cycles + auth-boundary review).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.7.md` — `payment` table (revenue source).
-        7. `docs/cycles/005.10.md` — `refunded` status (exclude from revenue).
+        6. `docs/cycles/005.7.yaml` — `payment` table (revenue source).
+        7. `docs/cycles/005.10.yaml` — `refunded` status (exclude from revenue).
         8. `apps/api/UNDI.Api/Endpoints/` + `apps/api/UNDI.Api/Program.cs` — endpoint + DI conventions; existing JWT principal for the email check.
         9. `apps/web/app/` — admin page conventions.
 
@@ -1840,7 +1840,7 @@ cycles:
         feat(api,web): cycle 005.12 — revenue dash
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/AdminEndpoints.cs`, `apps/api/UNDI.Api/Payments/RevenueSummaryDto.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/app/admin/revenue/page.tsx`, `apps/api/UNDI.Api.Tests/AdminRevenueTests.cs`, `.env.example` (extend — ADMIN_EMAILS), `docs/plan-005.yaml`, `docs/cycles/005.12.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/AdminEndpoints.cs`, `apps/api/UNDI.Api/Payments/RevenueSummaryDto.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/app/admin/revenue/page.tsx`, `apps/api/UNDI.Api.Tests/AdminRevenueTests.cs`, `.env.example` (extend — ADMIN_EMAILS), `docs/plan-005.yaml`, `docs/cycles/005.12.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.12 commit hash`.
 
@@ -1928,8 +1928,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.5.md` — the redacted `ResultsDto` shape (Breakdown null for unpaid).
-        7. `docs/cycles/003.16.md` — existing results/dashboard rendering to extend.
+        6. `docs/cycles/005.5.yaml` — the redacted `ResultsDto` shape (Breakdown null for unpaid).
+        7. `docs/cycles/003.16.yaml` — existing results/dashboard rendering to extend.
         8. `apps/web/components/` — existing results components + shadcn conventions.
 
         Architecture review: **REQUIRED (sonnet)** — what the preview shows vs hides + the lock-overlay UX + reliance on the server-redacted payload (no client-side breakdown reconstruction). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
@@ -1959,7 +1959,7 @@ cycles:
         feat(web): cycle 005.13 — result lock
         ```
 
-        Stage: `apps/web/components/results/ResultsView.tsx`, `LockedBreakdownOverlay.tsx`, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.13.md`. Drop unchanged files.
+        Stage: `apps/web/components/results/ResultsView.tsx`, `LockedBreakdownOverlay.tsx`, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.13.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.13 commit hash`.
 
@@ -2077,7 +2077,7 @@ cycles:
         feat(web): cycle 005.14 — compliance
         ```
 
-        Stage: `apps/web/app/terms/page.tsx`, `apps/web/app/privacy/page.tsx`, `apps/web/components/legal/CookieConsent.tsx`, `apps/web/app/layout.tsx` (extend), footer link edits, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.14.md`. Drop unchanged files.
+        Stage: `apps/web/app/terms/page.tsx`, `apps/web/app/privacy/page.tsx`, `apps/web/components/legal/CookieConsent.tsx`, `apps/web/app/layout.tsx` (extend), footer link edits, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.14.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.14 commit hash`.
 
@@ -2201,8 +2201,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
         4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/005.1.md` — webhook dispatcher + idempotency + `StripeFixture` (add top-up event + handler).
-        7. `docs/cycles/005.3.md` — ledger/append-only pattern to mirror.
+        6. `docs/cycles/005.1.yaml` — webhook dispatcher + idempotency + `StripeFixture` (add top-up event + handler).
+        7. `docs/cycles/005.3.yaml` — ledger/append-only pattern to mirror.
         8. `apps/api/UNDI.Api/Program.cs` — feature-flag + wallet DI + top-up handler registration.
 
         Architecture review: **REQUIRED (opus)** — append-only ledger vs mutable balance + idempotent credit on webhook + concurrent-debit race / no-negative enforcement (row/advisory lock) + the feature-flag gate (404 when off) + how spend integrates with the quote/checkout path when later enabled (stub behind the flag now). Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
@@ -2242,7 +2242,7 @@ cycles:
         feat(api): cycle 005.15 — wallet
         ```
 
-        Stage: `apps/api/UNDI.Api/Wallet/WalletService.cs`, `WalletEndpoints.cs`, `WalletLedger.cs`, `FeatureFlag.cs`, `InsufficientBalanceException.cs`, `apps/api/UNDI.Api/Payments/` top-up handler, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_wallet_ledger.sql`, `apps/api/UNDI.Api.Tests/Wallet/WalletTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — WalletTopUp), `.env.example` (extend — FEATURE_WALLET=false), `docs/plan-005.yaml`, `docs/cycles/005.15.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Wallet/WalletService.cs`, `WalletEndpoints.cs`, `WalletLedger.cs`, `FeatureFlag.cs`, `InsufficientBalanceException.cs`, `apps/api/UNDI.Api/Payments/` top-up handler, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_wallet_ledger.sql`, `apps/api/UNDI.Api.Tests/Wallet/WalletTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — WalletTopUp), `.env.example` (extend — FEATURE_WALLET=false), `docs/plan-005.yaml`, `docs/cycles/005.15.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 005.15 commit hash`.
 

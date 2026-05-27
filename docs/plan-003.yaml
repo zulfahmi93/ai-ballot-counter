@@ -227,7 +227,7 @@ cycles:
         feat(web): cycle 003.1 — landing page
         ```
 
-        Stage: `apps/web/app/page.tsx`, `apps/web/components/LandingHero.tsx`, `apps/web/middleware.ts` (if matcher updated), `apps/web/app/__tests__/landing.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.1.md`. Drop unchanged files.
+        Stage: `apps/web/app/page.tsx`, `apps/web/components/LandingHero.tsx`, `apps/web/middleware.ts` (if matcher updated), `apps/web/app/__tests__/landing.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.1.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.1 commit hash`.
 
@@ -332,7 +332,7 @@ cycles:
         feat(web): cycle 003.2 — wizard shell
         ```
 
-        Stage: `apps/web/app/setup/layout.tsx` (new), `apps/web/app/setup/{mode,candidates,grouping,categories,count}/page.tsx` (placeholders), `apps/web/lib/wizard/wizard-state.schema.ts`, `apps/web/lib/wizard/useWizardState.ts`, `apps/web/__tests__/wizard-state.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.2.md`. Drop unchanged files.
+        Stage: `apps/web/app/setup/layout.tsx` (new), `apps/web/app/setup/{mode,candidates,grouping,categories,count}/page.tsx` (placeholders), `apps/web/lib/wizard/wizard-state.schema.ts`, `apps/web/lib/wizard/useWizardState.ts`, `apps/web/__tests__/wizard-state.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.2.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.2 commit hash`.
 
@@ -407,7 +407,7 @@ cycles:
         2. `CLAUDE.md`.
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-003.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
-        5. `docs/cycles/003.2.md` — `useWizardState` hook contract.
+        5. `docs/cycles/003.2.yaml` — `useWizardState` hook contract.
         6. `apps/web/app/setup/mode/page.tsx` (placeholder from 003.2).
         7. `apps/web/lib/wizard/` — wizard state schema.
 
@@ -421,7 +421,7 @@ cycles:
         feat(web): cycle 003.3 — mode picker
         ```
 
-        Stage: `apps/web/app/setup/mode/page.tsx`, `apps/web/components/wizard/ModePicker.tsx`, `apps/web/components/wizard/BallotThumbnailSingle.tsx`, `apps/web/components/wizard/BallotThumbnailMulti.tsx`, `apps/web/lib/wizard/messages.ts` (if extracted), `apps/web/__tests__/setup-mode.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.3.md`. Drop unchanged files.
+        Stage: `apps/web/app/setup/mode/page.tsx`, `apps/web/components/wizard/ModePicker.tsx`, `apps/web/components/wizard/BallotThumbnailSingle.tsx`, `apps/web/components/wizard/BallotThumbnailMulti.tsx`, `apps/web/lib/wizard/messages.ts` (if extracted), `apps/web/__tests__/setup-mode.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.3.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.3 commit hash`.
 
@@ -504,7 +504,7 @@ cycles:
         2. `CLAUDE.md`.
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-003.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
-        5. `docs/cycles/003.2.md` — wizard state schema.
+        5. `docs/cycles/003.2.yaml` — wizard state schema.
         6. `apps/web/app/elections/[id]/candidates/` — existing plan-001 candidates UI (reuse primitives where possible).
         7. `apps/web/components/` — existing `CandidateRow` / `CandidatesTable` primitives if they exist.
         8. `apps/web/lib/wizard/wizard-state.schema.ts` — `Candidate` shape; extend if architect approves.
@@ -529,7 +529,7 @@ cycles:
         feat(web): cycle 003.4 — candidates step
         ```
 
-        Stage: `apps/web/app/setup/candidates/page.tsx`, `apps/web/components/wizard/CandidatesStep.tsx`, `apps/web/components/wizard/GroupsChipInput.tsx` (if extracted), `apps/web/lib/wizard/wizard-state.schema.ts` (extend if needed), `apps/web/__tests__/setup-candidates.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.4.md`. Drop unchanged files.
+        Stage: `apps/web/app/setup/candidates/page.tsx`, `apps/web/components/wizard/CandidatesStep.tsx`, `apps/web/components/wizard/GroupsChipInput.tsx` (if extracted), `apps/web/lib/wizard/wizard-state.schema.ts` (extend if needed), `apps/web/__tests__/setup-candidates.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.4.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.4 commit hash`.
 
@@ -616,10 +616,10 @@ cycles:
         2. `CLAUDE.md`.
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-003.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
-        5. `docs/archive/plan-001/cycles/6.1.md` — existing `/import/roster` Python endpoint (xlsx baseline).
-        6. `docs/cycles/002.4.md` — `/import/roster` web page from plan-002 (standalone version; this cycle generalises into wizard).
-        7. `docs/cycles/003.4.md` — `CandidatesStep` UI.
-        8. `docs/cycles/003.8.md` — register/login modal API.
+        5. `docs/archive/plan-001/cycles/6.1.yaml` — existing `/import/roster` Python endpoint (xlsx baseline).
+        6. `docs/cycles/002.4.yaml` — `/import/roster` web page from plan-002 (standalone version; this cycle generalises into wizard).
+        7. `docs/cycles/003.4.yaml` — `CandidatesStep` UI.
+        8. `docs/cycles/003.8.yaml` — register/login modal API.
         9. `services/ocr/main.py`, `services/ocr/roster.py`, `services/ocr/gemini_client.py`.
         10. `services/ocr/requirements.txt` (or `pyproject.toml`).
         11. `apps/web/components/wizard/CandidatesStep.tsx` (003.4 output).
@@ -647,7 +647,7 @@ cycles:
         feat(web,ocr): cycle 003.5 — doc upload
         ```
 
-        Stage: `services/ocr/main.py`, `services/ocr/roster.py`, `services/ocr/extractors/` (new dir if architect picks unstructured wrapper), `services/ocr/requirements.txt` (or `pyproject.toml`), `services/ocr/tests/test_roster_multiformat.py`, `apps/web/components/wizard/CandidatesStep.tsx` (wire upload button), `apps/web/components/wizard/DocUploadModal.tsx` (new), `apps/web/lib/api.ts` (extend with `extractRoster` call), `apps/web/__tests__/doc-upload.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.5.md`. Drop unchanged files.
+        Stage: `services/ocr/main.py`, `services/ocr/roster.py`, `services/ocr/extractors/` (new dir if architect picks unstructured wrapper), `services/ocr/requirements.txt` (or `pyproject.toml`), `services/ocr/tests/test_roster_multiformat.py`, `apps/web/components/wizard/CandidatesStep.tsx` (wire upload button), `apps/web/components/wizard/DocUploadModal.tsx` (new), `apps/web/lib/api.ts` (extend with `extractRoster` call), `apps/web/__tests__/doc-upload.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.5.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.5 commit hash`.
 
@@ -711,7 +711,7 @@ cycles:
 
         Parallel-safe with 003.10 + 003.17 (disjoint files).
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.4.md` (candidates), `docs/cycles/003.5.md` (DocUploadModal pattern for auth-gated LLM call), `services/ocr/{main,roster,gemini_client}.py`, `apps/web/lib/wizard/wizard-state.schema.ts`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.4.yaml` (candidates), `docs/cycles/003.5.yaml` (DocUploadModal pattern for auth-gated LLM call), `services/ocr/{main,roster,gemini_client}.py`, `apps/web/lib/wizard/wizard-state.schema.ts`.
 
         Architecture review: **REQUIRED (opus)** — group-tag shape + auto-suggest LLM API + skip path. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -734,7 +734,7 @@ cycles:
         feat(web,ocr): cycle 003.6 — grouping
         ```
 
-        Stage: `apps/web/app/setup/grouping/page.tsx`, `apps/web/components/wizard/GroupingStep.tsx`, `apps/web/lib/api.ts` (extend), `services/ocr/main.py`, `services/ocr/group_suggest.py` (new), `services/ocr/tests/test_group_suggest.py`, `apps/web/__tests__/setup-grouping.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.6.md`. Drop unchanged files.
+        Stage: `apps/web/app/setup/grouping/page.tsx`, `apps/web/components/wizard/GroupingStep.tsx`, `apps/web/lib/api.ts` (extend), `services/ocr/main.py`, `services/ocr/group_suggest.py` (new), `services/ocr/tests/test_group_suggest.py`, `apps/web/__tests__/setup-grouping.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.6.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.6 commit hash`.
 
@@ -798,7 +798,7 @@ cycles:
 
         Parallel-safe with 003.11.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.4.md`, `docs/cycles/003.5.md`, `docs/cycles/003.6.md` (groups list), `services/ocr/`, `apps/web/components/wizard/`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.4.yaml`, `docs/cycles/003.5.yaml`, `docs/cycles/003.6.yaml` (groups list), `services/ocr/`, `apps/web/components/wizard/`.
 
         Architecture review: **REQUIRED (opus)** — category shape + `required_group` UI + endpoint reuse. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -820,7 +820,7 @@ cycles:
         feat(web,ocr): cycle 003.7 — categories
         ```
 
-        Stage: `apps/web/app/setup/categories/page.tsx`, `apps/web/components/wizard/CategoriesStep.tsx`, `apps/web/app/setup/layout.tsx` (auto-skip guard), `apps/web/lib/api.ts`, `services/ocr/main.py`, `services/ocr/categories_extract.py` (new), `services/ocr/tests/test_categories_extract.py`, `apps/web/__tests__/setup-categories.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.7.md`. Drop unchanged files.
+        Stage: `apps/web/app/setup/categories/page.tsx`, `apps/web/components/wizard/CategoriesStep.tsx`, `apps/web/app/setup/layout.tsx` (auto-skip guard), `apps/web/lib/api.ts`, `services/ocr/main.py`, `services/ocr/categories_extract.py` (new), `services/ocr/tests/test_categories_extract.py`, `apps/web/__tests__/setup-categories.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.7.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.7 commit hash`.
 
@@ -918,7 +918,7 @@ cycles:
         2. `CLAUDE.md`.
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-003.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
-        5. `docs/archive/plan-001/cycles/4.1.md` — Supabase auth current implementation (login page, middleware, `useSession`).
+        5. `docs/archive/plan-001/cycles/4.1.yaml` — Supabase auth current implementation (login page, middleware, `useSession`).
         6. `apps/web/lib/supabase/{server,client}.ts`.
         7. `apps/web/app/login/page.tsx`, `apps/web/app/auth/callback/route.ts`.
         8. `apps/api/UNDI.Api/Endpoints/` — current endpoint patterns + DI conventions; identify where `/api/setups` lives.
@@ -955,7 +955,7 @@ cycles:
         feat(web,api): cycle 003.8 — auth gate
         ```
 
-        Stage: `apps/web/components/auth/RegisterModal.tsx`, `apps/web/components/auth/LoginModal.tsx`, `apps/web/lib/wizard/setup-payload.ts`, `apps/web/lib/wizard/useWizardState.ts` (if extended), `apps/api/UNDI.Api/Endpoints/SetupEndpoints.cs`, `apps/api/UNDI.Api/DTOs/SetupRequest.cs`, `apps/api/UNDI.Api/Services/SetupService.cs`, `apps/api/UNDI.Api/Persistence/Configurations/...`, `apps/api/UNDI.Api.Tests/Endpoints/SetupEndpointsTests.cs`, `apps/web/__tests__/auth-modal.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.8.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/web/components/auth/RegisterModal.tsx`, `apps/web/components/auth/LoginModal.tsx`, `apps/web/lib/wizard/setup-payload.ts`, `apps/web/lib/wizard/useWizardState.ts` (if extended), `apps/api/UNDI.Api/Endpoints/SetupEndpoints.cs`, `apps/api/UNDI.Api/DTOs/SetupRequest.cs`, `apps/api/UNDI.Api/Services/SetupService.cs`, `apps/api/UNDI.Api/Persistence/Configurations/...`, `apps/api/UNDI.Api.Tests/Endpoints/SetupEndpointsTests.cs`, `apps/web/__tests__/auth-modal.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.8.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.8 commit hash`.
 
@@ -1051,7 +1051,7 @@ cycles:
 
         Commit authorization given. Reviewer separation mandatory (both reviewers).
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier), `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.5.md`, `docs/cycles/003.6.md`, `docs/cycles/003.7.md`, `apps/api/UNDI.Api/Middleware/` (current middleware patterns), `services/ocr/main.py`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier), `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.5.yaml`, `docs/cycles/003.6.yaml`, `docs/cycles/003.7.yaml`, `apps/api/UNDI.Api/Middleware/` (current middleware patterns), `services/ocr/main.py`.
 
         Architecture review: **REQUIRED (opus)** — rate-limit storage choice + key derivation + Turnstile placement + tier cliff. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
 
@@ -1079,7 +1079,7 @@ cycles:
         feat(api,web): cycle 003.9 — extract limits
         ```
 
-        Stage: `apps/api/UNDI.Api/Middleware/RateLimitMiddleware.cs`, `apps/api/UNDI.Api/Services/TurnstileVerifier.cs`, `apps/api/UNDI.Api/Auth/RateLimitKey.cs`, `apps/api/UNDI.Api/Program.cs` (DI + middleware order), `apps/api/UNDI.Api.Tests/Middleware/RateLimitMiddlewareTests.cs`, `services/ocr/main.py` (size cap pre-decompress + audit hook), `apps/web/components/turnstile/TurnstileWidget.tsx`, `apps/web/components/wizard/DocUploadModal.tsx` (Turnstile integration), `apps/web/__tests__/turnstile.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.9.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Middleware/RateLimitMiddleware.cs`, `apps/api/UNDI.Api/Services/TurnstileVerifier.cs`, `apps/api/UNDI.Api/Auth/RateLimitKey.cs`, `apps/api/UNDI.Api/Program.cs` (DI + middleware order), `apps/api/UNDI.Api.Tests/Middleware/RateLimitMiddlewareTests.cs`, `services/ocr/main.py` (size cap pre-decompress + audit hook), `apps/web/components/turnstile/TurnstileWidget.tsx`, `apps/web/components/wizard/DocUploadModal.tsx` (Turnstile integration), `apps/web/__tests__/turnstile.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.9.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.9 commit hash`.
 
@@ -1140,7 +1140,7 @@ cycles:
 
         **Architecture review: none** per `plan-003.yaml` (cycle 003.10) (mirrors 003.3 tile primitive). Skip architect call.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.3.md` (tile primitive), `apps/web/components/wizard/ModePicker.tsx` (reuse pattern).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.3.yaml` (tile primitive), `apps/web/components/wizard/ModePicker.tsx` (reuse pattern).
 
         RED + GREEN + REVIEW + REFACTOR: per `plan-003.yaml` (cycle 003.10). Anti-hallucination guard: include `cat apps/web/components/wizard/ModePicker.tsx` in REVIEW prompt.
 
@@ -1152,7 +1152,7 @@ cycles:
         feat(web): cycle 003.10 — count picker
         ```
 
-        Stage: `apps/web/app/setup/count/page.tsx`, `apps/web/components/wizard/CountModePicker.tsx`, `apps/web/__tests__/setup-count.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.10.md`. Drop unchanged files.
+        Stage: `apps/web/app/setup/count/page.tsx`, `apps/web/components/wizard/CountModePicker.tsx`, `apps/web/__tests__/setup-count.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.10.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.10 commit hash`.
 
@@ -1215,7 +1215,7 @@ cycles:
 
         Parallel-safe with 003.7.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.10.md`, `apps/web/components/`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.10.yaml`, `apps/web/components/`.
 
         Architecture review: **REQUIRED (opus)** — violation taxonomy + auto-fix vs strict reject. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -1236,7 +1236,7 @@ cycles:
         feat(web): cycle 003.11 — upload preflight
         ```
 
-        Stage: `apps/web/components/upload/UploadPreflight.tsx`, `apps/web/lib/upload/image-preflight.ts`, `apps/web/app/elections/[id]/upload/page.tsx` (entry-point), `apps/web/__tests__/upload-preflight.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.11.md`. Drop unchanged files.
+        Stage: `apps/web/components/upload/UploadPreflight.tsx`, `apps/web/lib/upload/image-preflight.ts`, `apps/web/app/elections/[id]/upload/page.tsx` (entry-point), `apps/web/__tests__/upload-preflight.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.11.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.11 commit hash`.
 
@@ -1300,7 +1300,7 @@ cycles:
 
         Parallel-safe with 003.9.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.11.md`, `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (or wherever `/api/ballots` lives), `apps/web/app/elections/[id]/upload/`, `apps/api/UNDI.Api/Services/BallotService.cs` (post-002.5).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.11.yaml`, `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (or wherever `/api/ballots` lives), `apps/web/app/elections/[id]/upload/`, `apps/api/UNDI.Api/Services/BallotService.cs` (post-002.5).
 
         Architecture review: **REQUIRED (opus)** — partial-failure semantics + retry idempotency + concurrency budget. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
 
@@ -1323,7 +1323,7 @@ cycles:
         feat(api,web): cycle 003.12 — bulk upload
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs`, `apps/api/UNDI.Api/Services/BallotService.cs`, `apps/api/UNDI.Api/DTOs/BulkUploadRequest.cs`, `apps/api/UNDI.Api.Tests/Endpoints/BulkUploadTests.cs`, `apps/web/components/upload/BulkUploadProgress.tsx`, `apps/web/app/elections/[id]/upload/page.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/bulk-upload.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.12.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs`, `apps/api/UNDI.Api/Services/BallotService.cs`, `apps/api/UNDI.Api/DTOs/BulkUploadRequest.cs`, `apps/api/UNDI.Api.Tests/Endpoints/BulkUploadTests.cs`, `apps/web/components/upload/BulkUploadProgress.tsx`, `apps/web/app/elections/[id]/upload/page.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/bulk-upload.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.12.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.12 commit hash`.
 
@@ -1402,7 +1402,7 @@ cycles:
 
         Commit authorization given. Reviewer separation mandatory (both reviewers).
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*` (esp. §Security tier), `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.12.md`, `apps/api/UNDI.Api/Auth/` (existing JWT pattern), `apps/api/UNDI.Api/Endpoints/`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*` (esp. §Security tier), `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.12.yaml`, `apps/api/UNDI.Api/Auth/` (existing JWT pattern), `apps/api/UNDI.Api/Endpoints/`.
 
         Architecture review: **REQUIRED (opus)** — resume-token shape + polling vs SSE + expiry policy. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
 
@@ -1430,7 +1430,7 @@ cycles:
         feat(api,web): cycle 003.13 — counting progress
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/CountingEndpoints.cs`, `apps/api/UNDI.Api/Services/ResumeTokenService.cs`, `apps/api/UNDI.Api/Services/CountingStatusService.cs`, `apps/api/UNDI.Api.Tests/Auth/ResumeTokenTests.cs`, `apps/web/app/elections/[id]/counting/page.tsx`, `apps/web/components/counting/CountingProgress.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/counting-progress.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.13.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/CountingEndpoints.cs`, `apps/api/UNDI.Api/Services/ResumeTokenService.cs`, `apps/api/UNDI.Api/Services/CountingStatusService.cs`, `apps/api/UNDI.Api.Tests/Auth/ResumeTokenTests.cs`, `apps/web/app/elections/[id]/counting/page.tsx`, `apps/web/components/counting/CountingProgress.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/counting-progress.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.13.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.13 commit hash`.
 
@@ -1502,7 +1502,7 @@ cycles:
 
         Parallel-safe with 003.19 + 003.21.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.13.md`, `apps/api/UNDI.Api/Endpoints/TallyEndpoints.cs` (or wherever current tally lives), `apps/web/app/elections/[id]/tally/` (existing plan-001 tally page; reuse data hook).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.13.yaml`, `apps/api/UNDI.Api/Endpoints/TallyEndpoints.cs` (or wherever current tally lives), `apps/web/app/elections/[id]/tally/` (existing plan-001 tally page; reuse data hook).
 
         Architecture review: **REQUIRED (opus)** — section grouping + per-category breakdown + filter routing to 003.15. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -1522,7 +1522,7 @@ cycles:
         feat(api,web): cycle 003.14 — results summary
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/TallyEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Endpoints/TallyEndpointsTests.cs`, `apps/web/app/elections/[id]/results-preview/page.tsx`, `apps/web/components/results/ResultsSummary.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/results-summary.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.14.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/TallyEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Endpoints/TallyEndpointsTests.cs`, `apps/web/app/elections/[id]/results-preview/page.tsx`, `apps/web/components/results/ResultsSummary.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/results-summary.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.14.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.14 commit hash`.
 
@@ -1592,7 +1592,7 @@ cycles:
 
         Commit authorization given. Reviewer separation mandatory.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/002.2.md` (bbox shape), `docs/cycles/002.3.md` (mark_rosak action), `docs/cycles/003.14.md` (results summary filter routing), `apps/web/app/elections/[id]/review/page.tsx`, `apps/web/components/ReviewQueue.tsx`, `apps/web/components/BallotImage.tsx` (post-002.2 bbox overlay).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/002.2.yaml` (bbox shape), `docs/cycles/002.3.yaml` (mark_rosak action), `docs/cycles/003.14.yaml` (results summary filter routing), `apps/web/app/elections/[id]/review/page.tsx`, `apps/web/components/ReviewQueue.tsx`, `apps/web/components/BallotImage.tsx` (post-002.2 bbox overlay).
 
         Architecture review: **REQUIRED (opus)** — click-to-reassign UX + colour-coding accessibility + filter state machine + bbox interaction. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
 
@@ -1615,7 +1615,7 @@ cycles:
         feat(web): cycle 003.15 — side-by-side review
         ```
 
-        Stage: `apps/web/app/elections/[id]/review/page.tsx`, `apps/web/components/ReviewQueue.tsx`, `apps/web/components/review/VoteRow.tsx`, `apps/web/components/review/ConfidenceBadge.tsx`, `apps/web/hooks/useReviewFilter.ts`, `apps/web/lib/api.ts` (extend reassign), `apps/web/__tests__/review-side-by-side.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.15.md`. Drop unchanged files.
+        Stage: `apps/web/app/elections/[id]/review/page.tsx`, `apps/web/components/ReviewQueue.tsx`, `apps/web/components/review/VoteRow.tsx`, `apps/web/components/review/ConfidenceBadge.tsx`, `apps/web/hooks/useReviewFilter.ts`, `apps/web/lib/api.ts` (extend reassign), `apps/web/__tests__/review-side-by-side.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.15.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.15 commit hash`.
 
@@ -1692,7 +1692,7 @@ cycles:
 
         Commit authorization given. Reviewer separation mandatory.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.15.md`, `docs/cycles/003.14.md`, `docs/archive/plan-001/cycles/4.6.md` (existing tally chart for reuse), `apps/api/UNDI.Api/Endpoints/`, `apps/web/app/elections/[id]/tally/`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.15.yaml`, `docs/cycles/003.14.yaml`, `docs/archive/plan-001/cycles/4.6.yaml` (existing tally chart for reuse), `apps/api/UNDI.Api/Endpoints/`, `apps/web/app/elections/[id]/tally/`.
 
         Architecture review: **REQUIRED (opus)** — finalise lock semantics + irreversibility messaging + dashboard layout. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -1714,7 +1714,7 @@ cycles:
         feat(api,web): cycle 003.16 — final dashboard
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/ElectionsEndpoints.cs` (extend with finalise), `apps/api/UNDI.Api/Services/FinaliseService.cs`, `apps/api/UNDI.Api.Tests/Endpoints/FinaliseTests.cs`, `apps/web/app/elections/[id]/dashboard/page.tsx`, `apps/web/components/dashboard/FinalDashboard.tsx`, `apps/web/components/dashboard/CategoryWinner.tsx`, `apps/web/components/dashboard/CsvExportButton.tsx`, `apps/web/components/dashboard/FinaliseModal.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/final-dashboard.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.16.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/ElectionsEndpoints.cs` (extend with finalise), `apps/api/UNDI.Api/Services/FinaliseService.cs`, `apps/api/UNDI.Api.Tests/Endpoints/FinaliseTests.cs`, `apps/web/app/elections/[id]/dashboard/page.tsx`, `apps/web/components/dashboard/FinalDashboard.tsx`, `apps/web/components/dashboard/CategoryWinner.tsx`, `apps/web/components/dashboard/CsvExportButton.tsx`, `apps/web/components/dashboard/FinaliseModal.tsx`, `apps/web/lib/api.ts` (extend), `apps/web/__tests__/final-dashboard.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.16.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.16 commit hash`.
 
@@ -1803,7 +1803,7 @@ cycles:
         feat(web): cycle 003.17 — camera capture
         ```
 
-        Stage: `apps/web/app/elections/[id]/capture/page.tsx`, `apps/web/components/capture/BallotCamera.tsx`, `apps/web/components/capture/CameraFallback.tsx`, `apps/web/lib/capture/jscanify-wrapper.ts`, `apps/web/package.json`, `apps/web/package-lock.json` (or pnpm-lock.yaml), `apps/web/__tests__/camera.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.17.md`. Drop unchanged files.
+        Stage: `apps/web/app/elections/[id]/capture/page.tsx`, `apps/web/components/capture/BallotCamera.tsx`, `apps/web/components/capture/CameraFallback.tsx`, `apps/web/lib/capture/jscanify-wrapper.ts`, `apps/web/package.json`, `apps/web/package-lock.json` (or pnpm-lock.yaml), `apps/web/__tests__/camera.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.17.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.17 commit hash`.
 
@@ -1876,7 +1876,7 @@ cycles:
 
         Commit authorization given. Reviewer separation mandatory.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.17.md` (jscanify wrapper + 4-corner data), `docs/cycles/003.12.md` (bulk upload endpoint contract).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.17.yaml` (jscanify wrapper + 4-corner data), `docs/cycles/003.12.yaml` (bulk upload endpoint contract).
 
         Architecture review: **REQUIRED (opus)** — pipeline order + preloader copy + side-by-side render contract. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -1899,7 +1899,7 @@ cycles:
         feat(web): cycle 003.18 — capture pipeline
         ```
 
-        Stage: `apps/web/components/capture/CapturePipeline.tsx`, `apps/web/lib/capture/crop-resize.ts`, `apps/web/lib/wizard/messages.ts` (extend with stage labels), `apps/web/app/elections/[id]/capture/page.tsx` (wire pipeline), `apps/web/__tests__/capture-pipeline.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.18.md`. Drop unchanged files.
+        Stage: `apps/web/components/capture/CapturePipeline.tsx`, `apps/web/lib/capture/crop-resize.ts`, `apps/web/lib/wizard/messages.ts` (extend with stage labels), `apps/web/app/elections/[id]/capture/page.tsx` (wire pipeline), `apps/web/__tests__/capture-pipeline.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.18.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.18 commit hash`.
 
@@ -1962,7 +1962,7 @@ cycles:
 
         **Architecture review: none** per `plan-003.yaml` (cycle 003.19). Skip architect call.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.18.md`, `apps/web/lib/wizard/`.
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.18.yaml`, `apps/web/lib/wizard/`.
 
         RED + GREEN + REVIEW + REFACTOR: per `plan-003.yaml` (cycle 003.19). Anti-hallucination guard: include `cat apps/web/components/capture/CapturePipeline.tsx` in REVIEW prompt.
 
@@ -1974,7 +1974,7 @@ cycles:
         feat(web): cycle 003.19 — capture loop
         ```
 
-        Stage: `apps/web/app/elections/[id]/capture/page.tsx`, `apps/web/components/capture/CaptureSessionCounter.tsx`, `apps/web/lib/wizard/useWizardState.ts` (extend with session counter), `apps/web/__tests__/capture-loop.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.19.md`. Drop unchanged files.
+        Stage: `apps/web/app/elections/[id]/capture/page.tsx`, `apps/web/components/capture/CaptureSessionCounter.tsx`, `apps/web/lib/wizard/useWizardState.ts` (extend with session counter), `apps/web/__tests__/capture-loop.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.19.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.19 commit hash`.
 
@@ -2039,7 +2039,7 @@ cycles:
 
         Parallel-safe with 003.15.
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.13.md` (resume URL system), `apps/web/app/elections/page.tsx` (current plan-001 list).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*`, `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.13.yaml` (resume URL system), `apps/web/app/elections/page.tsx` (current plan-001 list).
 
         Architecture review: **REQUIRED (opus)** — pagination contract + status taxonomy + click-target. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words. Lock:
 
@@ -2061,7 +2061,7 @@ cycles:
         feat(web,api): cycle 003.20 — jobs dashboard
         ```
 
-        Stage: `apps/web/app/elections/page.tsx`, `apps/web/components/jobs/JobsList.tsx`, `apps/web/components/jobs/StatusBadge.tsx`, `apps/web/lib/api.ts` (extend with paginated `getElections`), `apps/api/UNDI.Api/Endpoints/ElectionsEndpoints.cs` (pagination + status derivation), `apps/api/UNDI.Api.Tests/Endpoints/ElectionsListTests.cs`, `apps/web/__tests__/jobs-dashboard.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.20.md`. Drop unchanged files.
+        Stage: `apps/web/app/elections/page.tsx`, `apps/web/components/jobs/JobsList.tsx`, `apps/web/components/jobs/StatusBadge.tsx`, `apps/web/lib/api.ts` (extend with paginated `getElections`), `apps/api/UNDI.Api/Endpoints/ElectionsEndpoints.cs` (pagination + status derivation), `apps/api/UNDI.Api.Tests/Endpoints/ElectionsListTests.cs`, `apps/web/__tests__/jobs-dashboard.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.20.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.20 commit hash`.
 
@@ -2139,7 +2139,7 @@ cycles:
 
         Commit authorization given. Reviewer separation mandatory (both reviewers).
 
-        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*` (esp. §Security tier), `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.13.md` (counting-done event hook), `apps/api/UNDI.Api/Persistence/` (entities + migrations).
+        Mandatory reads: monorepo + project CLAUDE.md, `.claude/rules/*` (esp. §Security tier), `docs/plan-003.yaml` (the cycle's spec + status — single source of truth), `docs/cycles/003.13.yaml` (counting-done event hook), `apps/api/UNDI.Api/Persistence/` (entities + migrations).
 
         Architecture review: **REQUIRED (opus)** — bot token storage + binding flow + outbound message contract. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
 
@@ -2167,7 +2167,7 @@ cycles:
         feat(api): cycle 003.21 — telegram notify
         ```
 
-        Stage: `apps/api/UNDI.Api/Telegram/TelegramBindingService.cs`, `apps/api/UNDI.Api/Telegram/TelegramWebhookEndpoints.cs`, `apps/api/UNDI.Api/Telegram/TelegramNotifier.cs`, `apps/api/UNDI.Api/Auth/BindingTokenService.cs`, `apps/api/UNDI.Api.Tests/Telegram/TelegramBindingTests.cs`, `supabase/migrations/00N_telegram_bindings.sql`, `apps/web/components/counting/TelegramOptIn.tsx`, `apps/web/__tests__/telegram-opt-in.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.21.md` (with §Threat model). Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Telegram/TelegramBindingService.cs`, `apps/api/UNDI.Api/Telegram/TelegramWebhookEndpoints.cs`, `apps/api/UNDI.Api/Telegram/TelegramNotifier.cs`, `apps/api/UNDI.Api/Auth/BindingTokenService.cs`, `apps/api/UNDI.Api.Tests/Telegram/TelegramBindingTests.cs`, `supabase/migrations/00N_telegram_bindings.sql`, `apps/web/components/counting/TelegramOptIn.tsx`, `apps/web/__tests__/telegram-opt-in.test.tsx`, `docs/plan-003.yaml`, `docs/cycles/003.21.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.21 commit hash`.
 
@@ -2299,8 +2299,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-003.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-003.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/003.18.md` — capture pipeline stage labels + crop/resize/upload contract.
-        7. `docs/cycles/003.12.md` — bulk upload idempotency-key contract (003.22 reuses for stage 3 retry).
+        6. `docs/cycles/003.18.yaml` — capture pipeline stage labels + crop/resize/upload contract.
+        7. `docs/cycles/003.12.yaml` — bulk upload idempotency-key contract (003.22 reuses for stage 3 retry).
         8. `apps/web/components/capture/CapturePipeline.tsx` — current implementation (will be extended).
         9. `apps/web/lib/capture/crop-resize.ts` — current helpers.
         10. `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` — current bulk upload + ballot dispatch logic; recount endpoint joins this file.
@@ -2341,7 +2341,7 @@ cycles:
         feat(web,api): cycle 003.22 — pipeline retry
         ```
 
-        Stage: `apps/web/lib/capture/pipeline-state.ts`, `apps/web/lib/capture/idb-store.ts`, `apps/web/components/capture/CapturePipeline.tsx` (extend), `apps/web/app/elections/[id]/capture/page.tsx` (wire retry CTAs + start-over), `apps/web/__tests__/capture-pipeline-retry.test.tsx`, `apps/web/package.json` + `apps/web/package-lock.json` (add `idb-keyval`), `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (extend with recount), `apps/api/UNDI.Api/Models/BallotImage.cs` (add `RetryCount`), `apps/api/UNDI.Api.Tests/Endpoints/BallotRecountTests.cs`, `supabase/migrations/00X_ballot_retry_count.sql`, `docs/plan-003.yaml`, `docs/cycles/003.22.md`. Drop unchanged files.
+        Stage: `apps/web/lib/capture/pipeline-state.ts`, `apps/web/lib/capture/idb-store.ts`, `apps/web/components/capture/CapturePipeline.tsx` (extend), `apps/web/app/elections/[id]/capture/page.tsx` (wire retry CTAs + start-over), `apps/web/__tests__/capture-pipeline-retry.test.tsx`, `apps/web/package.json` + `apps/web/package-lock.json` (add `idb-keyval`), `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (extend with recount), `apps/api/UNDI.Api/Models/BallotImage.cs` (add `RetryCount`), `apps/api/UNDI.Api.Tests/Endpoints/BallotRecountTests.cs`, `supabase/migrations/00X_ballot_retry_count.sql`, `docs/plan-003.yaml`, `docs/cycles/003.22.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 003.22 commit hash`.
 

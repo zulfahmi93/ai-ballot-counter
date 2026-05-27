@@ -157,7 +157,7 @@ cycles:
         feat(web): cycle 002.1 — navigation glue
         ```
 
-        Stage: `apps/web/app/page.tsx`, `apps/web/app/elections/[id]/layout.tsx` (new), `apps/web/components/ElectionsTabNav.tsx` (new — if architect locks extracted), `apps/web/app/elections/page.tsx` (Import-roster link), `apps/web/app/__tests__/root-redirect.test.tsx`, `apps/web/app/elections/[id]/__tests__/tab-nav.test.tsx`, `apps/web/app/elections/__tests__/import-entry.test.tsx`, `docs/plan-002.yaml`, `docs/cycles/002.1.md`. Drop unchanged files.
+        Stage: `apps/web/app/page.tsx`, `apps/web/app/elections/[id]/layout.tsx` (new), `apps/web/components/ElectionsTabNav.tsx` (new — if architect locks extracted), `apps/web/app/elections/page.tsx` (Import-roster link), `apps/web/app/__tests__/root-redirect.test.tsx`, `apps/web/app/elections/[id]/__tests__/tab-nav.test.tsx`, `apps/web/app/elections/__tests__/import-entry.test.tsx`, `docs/plan-002.yaml`, `docs/cycles/002.1.yaml`. Drop unchanged files.
 
         After cycle commit: `git rev-parse --short HEAD` → set cycle 002.1 `status:`/`shipped:` in `plan-002.yaml` → hash-fill commit `docs(progress): fill cycle 002.1 commit hash`.
 
@@ -267,7 +267,7 @@ cycles:
 
         REVIEW (fresh `code-reviewer` via `Agent`, haiku): plan-002.yaml (cycle 002.2) REVIEW checklist + review-checklist.md §UI + §API + bbox null-safety end-to-end + OCR prompt pinned by fixture test + SVG overlay positions scale with intrinsic image size. Anti-hallucination guard: include `head -50 services/ocr/main.py` + `grep -n "bbox\|Bbox" apps/api/UNDI.Api/` + `ls supabase/migrations/` in REVIEW prompt body.
 
-        REFACTOR (`sonnet`, in-session): apply review; manual bbox accuracy validation script logged in `docs/cycles/002.2.md` §"Deviations" if architect requires (and run on `b-00001.jpeg`).
+        REFACTOR (`sonnet`, in-session): apply review; manual bbox accuracy validation script logged in `docs/cycles/002.2.yaml` §"Deviations" if architect requires (and run on `b-00001.jpeg`).
 
         Gate: pre-cycle dotnet+pytest+npm baselines + new tests (1 migration, ≥1 API DTO, 1 OCR integration, ≥1 web SVG). All green.
 
@@ -277,7 +277,7 @@ cycles:
         feat(api,web,ocr): cycle 002.2 — cell bbox
         ```
 
-        Stage: `supabase/migrations/<N>_bbox.sql`, `apps/api/UNDI.Api/Persistence/Entities/BallotCell.cs`, `apps/api/UNDI.Api/DTOs/ReviewCellItem.cs`, `apps/api/UNDI.Api/Services/BallotProcessingService.cs`, `apps/api/UNDI.Api.Tests/...` (new test file(s)), `services/ocr/main.py`, `services/ocr/models.py`, `services/ocr/tests/...`, `apps/web/components/BallotImage.tsx`, `apps/web/__tests__/review.test.tsx` (or wherever the bbox overlay test sits), `docs/plan-002.yaml`, `docs/cycles/002.2.md`. Drop unchanged files.
+        Stage: `supabase/migrations/<N>_bbox.sql`, `apps/api/UNDI.Api/Persistence/Entities/BallotCell.cs`, `apps/api/UNDI.Api/DTOs/ReviewCellItem.cs`, `apps/api/UNDI.Api/Services/BallotProcessingService.cs`, `apps/api/UNDI.Api.Tests/...` (new test file(s)), `services/ocr/main.py`, `services/ocr/models.py`, `services/ocr/tests/...`, `apps/web/components/BallotImage.tsx`, `apps/web/__tests__/review.test.tsx` (or wherever the bbox overlay test sits), `docs/plan-002.yaml`, `docs/cycles/002.2.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 002.2 commit hash`.
 
@@ -360,7 +360,7 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-002.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-002.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/cycles/002.2.md` — bbox overlay context (002.3 layers on top of post-002.2 `ReviewQueue.tsx`).
+        6. `docs/cycles/002.2.yaml` — bbox overlay context (002.3 layers on top of post-002.2 `ReviewQueue.tsx`).
         7. `apps/api/UNDI.Api/Endpoints/CellEndpoints.cs` — `PATCH /api/cells/{id}` current implementation.
         8. `apps/api/UNDI.Api/Persistence/Entities/BallotCell.cs` — `Status`, `RosakReason` fields.
         9. `apps/api/UNDI.Api/Persistence/Enums/BallotCellStatus.cs`, `RosakReason.cs`.
@@ -399,7 +399,7 @@ cycles:
         feat(api,web): cycle 002.3 — mark_rosak action
         ```
 
-        Stage: `apps/api/UNDI.Api/Endpoints/CellEndpoints.cs`, `apps/api/UNDI.Api/DTOs/PatchCellRequest.cs` (or wherever the action enum lives), `apps/api/UNDI.Api/Services/AuditLogService.cs` (or equivalent), `apps/api/UNDI.Api.Tests/Endpoints/CellEndpointsTests.cs`, `apps/web/components/ReviewQueue.tsx`, `apps/web/hooks/useKeyboardShortcuts.ts` (if updated), `apps/web/__tests__/review.test.tsx`, `docs/plan-002.yaml`, `docs/cycles/002.3.md`. Drop unchanged files.
+        Stage: `apps/api/UNDI.Api/Endpoints/CellEndpoints.cs`, `apps/api/UNDI.Api/DTOs/PatchCellRequest.cs` (or wherever the action enum lives), `apps/api/UNDI.Api/Services/AuditLogService.cs` (or equivalent), `apps/api/UNDI.Api.Tests/Endpoints/CellEndpointsTests.cs`, `apps/web/components/ReviewQueue.tsx`, `apps/web/hooks/useKeyboardShortcuts.ts` (if updated), `apps/web/__tests__/review.test.tsx`, `docs/plan-002.yaml`, `docs/cycles/002.3.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 002.3 commit hash`.
 
@@ -477,8 +477,8 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
         4. `docs/plan-002.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-002.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/archive/plan-001/cycles/6.1.md` — Python `POST /import/roster` endpoint shape (you call this from the new web page).
-        7. `docs/archive/plan-001/cycles/6.4.md` — `import-flow.tsx` precedent (the pattern you reuse).
+        6. `docs/archive/plan-001/cycles/6.1.yaml` — Python `POST /import/roster` endpoint shape (you call this from the new web page).
+        7. `docs/archive/plan-001/cycles/6.4.yaml` — `import-flow.tsx` precedent (the pattern you reuse).
         8. `apps/web/app/import/page.tsx` — current file-picker; you'll extend to accept xlsx mime + route to `/import/roster`.
         9. `apps/web/lib/api.ts` — current `bulkCreateCategories` etc.; you'll add `bulkCreateCandidates` if architect picks reuse vs new endpoint.
         10. `apps/web/components/` — existing TanStack Table v8 usage (likely in `CategoryConfirmTable.tsx`).
@@ -513,7 +513,7 @@ cycles:
         feat(web): cycle 002.4 — xlsx roster import UI
         ```
 
-        Stage: `apps/web/app/import/roster/page.tsx` (new), `apps/web/app/import/roster/roster-flow.tsx` (new), `apps/web/components/RosterConfirmTable.tsx` (new), `apps/web/components/ConfirmTable.tsx` (new — only if extracted), `apps/web/app/import/page.tsx`, `apps/web/lib/api.ts`, `apps/web/__tests__/roster-import.test.tsx`, `docs/plan-002.yaml`, `docs/cycles/002.4.md`. Drop unchanged files.
+        Stage: `apps/web/app/import/roster/page.tsx` (new), `apps/web/app/import/roster/roster-flow.tsx` (new), `apps/web/components/RosterConfirmTable.tsx` (new), `apps/web/components/ConfirmTable.tsx` (new — only if extracted), `apps/web/app/import/page.tsx`, `apps/web/lib/api.ts`, `apps/web/__tests__/roster-import.test.tsx`, `docs/plan-002.yaml`, `docs/cycles/002.4.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 002.4 commit hash`.
 
@@ -535,7 +535,7 @@ cycles:
       tier: opus
       reason: public-vs-private bucket decision + RLS policy + `image_url` shape impact
     security-tier: false
-    closes: cycle 3.10 §"Open follow-ups" — Public-vs-private Supabase Storage bucket (no docs/archive/plan-001/plan-001.md §"Cycle follow-ups" row; tracked in docs/archive/plan-001/cycles/3.10.md).
+    closes: cycle 3.10 §"Open follow-ups" — Public-vs-private Supabase Storage bucket (no docs/archive/plan-001/plan-001.md §"Cycle follow-ups" row; tracked in docs/archive/plan-001/cycles/3.10.yaml).
     status: idle
     shipped: null
     notes: —
@@ -594,7 +594,7 @@ cycles:
         3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (read §Security tier carefully).
         4. `docs/plan-002.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
         5. `docs/plan-002.yaml` — current status lives in each cycle's `status` field.
-        6. `docs/archive/plan-001/cycles/3.10.md` — current `BallotService.UploadAndEnqueueAsync` implementation + `image_url` template; the cycle's §"Open follow-ups" tracks this very item.
+        6. `docs/archive/plan-001/cycles/3.10.yaml` — current `BallotService.UploadAndEnqueueAsync` implementation + `image_url` template; the cycle's §"Open follow-ups" tracks this very item.
         7. `supabase/migrations/001_init.sql` — RLS patterns already in use.
         8. `supabase/migrations/<post-002.2>_bbox.sql` — next migration number lives after this.
         9. `apps/api/UNDI.Api/Services/BallotService.cs` — PUT-with-JWT current behaviour + `image_url` template.
@@ -639,7 +639,7 @@ cycles:
         feat(infra,api): cycle 002.5 — storage RLS
         ```
 
-        Stage: `supabase/migrations/00N_storage_ballots.sql`, `supabase/storage/ballots.sql` (or inline in migration — architect picks), `apps/api/UNDI.Api/Services/BallotService.cs`, `apps/api/UNDI.Api.Tests/Services/BallotServiceTests.cs`, `apps/api/UNDI.Api.Tests/Storage/SignedUrlTests.cs` (if separate), `supabase/tests/storage_rls.sql` (if pgTAP used), `docs/plan-002.yaml`, `docs/cycles/002.5.md` (with §Threat model). Drop unchanged files.
+        Stage: `supabase/migrations/00N_storage_ballots.sql`, `supabase/storage/ballots.sql` (or inline in migration — architect picks), `apps/api/UNDI.Api/Services/BallotService.cs`, `apps/api/UNDI.Api.Tests/Services/BallotServiceTests.cs`, `apps/api/UNDI.Api.Tests/Storage/SignedUrlTests.cs` (if separate), `supabase/tests/storage_rls.sql` (if pgTAP used), `docs/plan-002.yaml`, `docs/cycles/002.5.yaml` (with §Threat model). Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 002.5 commit hash`.
 
@@ -749,7 +749,7 @@ cycles:
         chore(infra): cycle 002.6 — ops hardening
         ```
 
-        Stage: `infra/Dockerfile.api`, `Dockerfile.ocr`, `Dockerfile.import`, `Dockerfile.web`, `infra/docker-compose.yml` (healthcheck stanzas only), `infra/__tests__/*.sh` (new), `scripts/tag-cycle.sh` (new), `infra/DEPLOY.md` (registry + tag procedure), `.github/workflows/registry-push.yml` (new — only if architect picks CI path), `renovate.json` (optional), `docs/plan-002.yaml`, `docs/cycles/002.6.md`. Drop unchanged files.
+        Stage: `infra/Dockerfile.api`, `Dockerfile.ocr`, `Dockerfile.import`, `Dockerfile.web`, `infra/docker-compose.yml` (healthcheck stanzas only), `infra/__tests__/*.sh` (new), `scripts/tag-cycle.sh` (new), `infra/DEPLOY.md` (registry + tag procedure), `.github/workflows/registry-push.yml` (new — only if architect picks CI path), `renovate.json` (optional), `docs/plan-002.yaml`, `docs/cycles/002.6.yaml`. Drop unchanged files.
 
         Hash-fill commit: `docs(progress): fill cycle 002.6 commit hash`.
 
