@@ -9,8 +9,7 @@ Project-specific operational rules for the handwritten ballot scanning platform.
 
 ## Authoritative project docs
 
-- **Plan:** `docs/plan-002.md` — always read the relevant cycle before starting
-- **Progress tracker:** `docs/progress.md` — update at end of each cycle
+- **Plans (YAML single-source):** `docs/plan-002.yaml` … `docs/plan-005.yaml` — each is one validated file holding the cycle spec, status, and session prompts; read the relevant cycle before starting. Status lives in each cycle's `status:` field (no separate `progress.md`). The 4 MD-triad files per plan were retired. HTML regenerates via `tools/docs-gen` (`npm run build -- ballot-counter [00N]`). Schema + workflow: `.claude/rules/docs-site.md`.
 - **Archive:** `docs/archive/plan-001/` — frozen MVP plan + cycle notes (read only for historical context)
 - **Research:** `docs/research-report.md`
 
@@ -54,4 +53,4 @@ Gemini-backed (Cycle 1.3+, Phase 2):
 
 ## Open questions
 
-See `docs/plan-002.md` §"Open questions". Resolve before any cycle that depends on them.
+See `docs/plan-002.yaml` `open-questions:` (and each plan's own source). Resolve before any cycle that depends on them.

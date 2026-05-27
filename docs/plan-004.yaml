@@ -1,0 +1,2462 @@
+id: "004"
+project: ballot-counter
+title: UNDI — Build Plan (plan-004)
+one-liner: "Infrastructure + polish layer on top of the plan-003 wizard rewrite: observability, security headers, R2 storage, error-recovery UX, discovery polish. 15 cycles, 6 batches."
+overview:
+  context: |-
+    Plan-004 is the infrastructure + polish layer on top of plan-003's wizard rewrite. plan-001 shipped the working election-management core. plan-002 polished post-MVP gaps in that core. plan-003 reshapes the front door as an onboarding-driven wizard with two counting modes (bulk upload, camera capture). Plan-004 hardens what plan-003 ships: production-grade observability (Sentry across all three services), defense-in-depth security headers, storage-cost runaway prevention (Cloudflare R2 migration + retention cron), error-recovery UX (boundary, retry, offline banner, custom 404/500), and discovery polish (filter + search on jobs dashboard, demo mode, social-share preview).
+
+    **Five cycles in [Security tier](../../../.claude/rules/cycle-orchestration.md#security-tier):** 004.1 (PII scrub + DSN handling + source-map upload), 004.5 (public share JWT model), 004.8 (CSP + HSTS + COOP/COEP), 004.10 (multi-tenant data deletion), 004.15 (R2 presigned URL signing + cross-tenant isolation). Each requires the `security-reviewer` second pass AFTER `code-reviewer` APPROVED. Threat models required in cycle notes.
+
+    **Cross-plan dependencies (plan-003 → plan-004):**
+
+    | plan-003 cycle | Used by plan-004 | What |
+    |---|---|---|
+    | 003.5 / 003.6 / 003.7 | 004.1 | LLM-extract endpoints emit Sentry breadcrumbs — PII scrub policy must cover request bodies + ballot image paths |
+    | 003.12 | 004.15 | bulk upload writes via the new `IObjectStore` (presigned PUT URL) |
+    | 003.13 | 004.5 | share token shape architecturally distinct from resume token — verify no claim-name / cookie / endpoint-path collision |
+    | 003.15 | 004.15 | review screen reads ballot images via presigned GET URL |
+    | 003.16 | 004.5 | finalise action issues a share token; share endpoint depends on `finalised` row state |
+    | 003.17 / 003.18 / 003.22 | 004.15 | capture upload writes via `IObjectStore` |
+    | 003.20 | 004.4 | jobs dashboard filter + search extends 003.20's paginated list view |
+    | 003.* | 004.12 | toast layer sweep replaces ad-hoc patterns added across plan-003 cycles |
+
+    **Plan-003 must complete before any plan-004 cycle starts.** Plan-004 P4.B01 entry state = post plan-003 P3.B10 final state.
+
+    **Auth model — unchanged from plan-003 hybrid.** New surface: public share endpoint `GET /api/share/{token}` is the only unauthed read added by plan-004 (it validates via JWT in the URL token; no user session needed by design).
+
+    **New runtime dependencies (declared per cycle):**
+
+    - `Sentry.AspNetCore` + `Sentry.Extensions.Logging` (.NET; MIT) — 004.1 api hookup.
+    - `@sentry/nextjs` (Next.js wrapper; MIT) — 004.1 web hookup.
+    - `sentry-sdk[fastapi]` (Python; BSD-2) — 004.1 ocr hookup.
+    - `AWSSDK.S3` (.NET S3 SDK pointed at R2; Apache 2.0) — 004.15 R2 client.
+    - `sonner` (toast lib via shadcn add; MIT) — 004.12 toast layer.
+
+    `idb-keyval` added by plan-003 003.22 — already present, no plan-004 cycle re-installs.
+  stack: Unchanged from `docs/archive/plan-001/plan-001.md` §"Stack" plus the per-cycle dep additions above. No new infra layers introduced. R2 is a managed-service swap-in for Supabase Storage (S3-compatible API); deployment topology unchanged.
+  tdd-cycle-format: |-
+    See `.claude/rules/cycle-orchestration.md` (paired with `.claude/rules/tdd.md` + `.claude/rules/commit.md`). Reviewer separation, architect gate, NO-DEFER, subagent prompt skeleton, reviewer hallucination guard — all unchanged. Architect-review value on every cycle is mandatory (missing field → STOP per the cycle-orchestration rule).
+
+    Per-cycle model + agent rows below follow the `docs/archive/plan-001/plan-001.md` §"Model rules" + §"Agent roles" tables.
+critical-path:
+  - "004.15"
+  - "004.1"
+  - "004.5"
+  - "004.7"
+  - "004.8"
+  - "004.10"
+wall-time-saved: ~60%
+batches:
+  - id: P4.B01
+    cycles:
+      - "004.15"
+      - "004.6"
+    wall-time: 90–180 min
+    notes: Foundation. R2 storage migration (**security tier**, opus architect — biggest surface) + demo mode (trivial). R2 ships first so downstream cycles' CSP / health / Sentry can reference R2 hosts.
+    heading: P4.B01 — two parallel sessions
+    intro: 'Entry state: plan-003 P3.B10 merged. `git log --oneline` shows 22 plan-003 commits. `docs/plan-004.yaml` exists with all 15 rows "Not started". Supabase Storage bucket policy from plan-002 002.5 still in place; 004.15 cuts over.'
+  - id: P4.B02
+    cycles:
+      - "004.1"
+      - "004.2"
+      - "004.4"
+    wall-time: 90–180 min
+    notes: Sentry hookup (**security tier**, opus architect — 3-stack PII scrub + source-map upload) + error boundary (trivial) + filter+search jobs dashboard (sonnet architect).
+    heading: P4.B02 — three parallel sessions
+    intro: "Entry state: P4.B01 merged. 004.15 + 004.6 hashes visible. R2 buckets `undi-prod` + `undi-dev` confirmed provisioned. Supabase Storage decommissioned."
+  - id: P4.B03
+    cycles:
+      - "004.5"
+      - "004.3"
+    wall-time: 90–180 min
+    notes: Public share page (**security tier**, opus architect — JWT subset DTO + rate-limit + noindex) + loading skeletons everywhere (sonnet architect).
+    heading: P4.B03 — two parallel sessions
+    intro: "Entry state: P4.B02 merged. 004.1 + 004.2 + 004.4 hashes visible."
+  - id: P4.B04
+    cycles:
+      - "004.7"
+      - "004.9"
+      - "004.12"
+      - "004.13"
+    wall-time: 60–120 min
+    notes: Healthcheck endpoints (trivial) + custom 404/500 pages (trivial) + toast layer sweep (trivial) + empty-state polish (trivial). All depend on prior batches' merges (404/500 extends 004.2; toast layout merges with 004.2's layout edit).
+    heading: P4.B04 — four parallel sessions
+    intro: "Entry state: P4.B03 merged. 004.5 + 004.3 hashes visible."
+  - id: P4.B05
+    cycles:
+      - "004.8"
+      - "004.14"
+    wall-time: 90–180 min
+    notes: HTTP security headers (**security tier**, opus architect — CSP allow-list now knows R2 + Sentry + Turnstile hosts post-B01/B02) + OG meta (trivial).
+    heading: P4.B05 — two parallel sessions
+    intro: "Entry state: P4.B04 merged. 004.7 + 004.9 + 004.12 + 004.13 hashes visible."
+  - id: P4.B06
+    cycles:
+      - "004.10"
+      - "004.11"
+    wall-time: 60–120 min
+    notes: Image retention cron (**security tier**, opus architect — orphan storage cleanup) + stale-job sweeper cron (sonnet architect). Both touch `Program.cs` for `AddHostedService` — manual merge step.
+    heading: P4.B06 — two sessions, manual merge step
+    intro: "Entry state: P4.B05 merged. 004.8 + 004.14 hashes visible. **Program.cs CONFLICT EXPECTED** — see §Merge protocol."
+cycles:
+  - id: "004.1"
+    title: Sentry hookup (api + web + ocr)
+    primary:
+      - dotnet-expert (cross-cuts react
+      - python)
+    deps:
+      - "004.15"
+    batch: P4.B02
+    arch-review:
+      state: required
+      tier: opus
+      reason: PII-scrub policy per stack + source-map upload mechanism + DSN/secret storage + sample rate per env + browser-session tracking on/off
+    security-tier: true
+    closes: new — production error visibility before public launch.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required: DSN leak (anyone can POST events to the project — Sentry-side rate-limit mitigates but doesn't eliminate), source-map exposure (intellectual property + internal-only file paths), PII captured in `request.body` / `request.url` / breadcrumbs / `user` context. Mitigations: DSN treated as low-confidentiality (per Sentry design); source maps uploaded server-to-Sentry then stripped from runtime static assets; `BeforeSend` hook scrubs known PII keys server-side AND client-side.
+
+      Scope: configure Sentry across all three services with consistent PII scrubbing.
+
+      - **.NET API:** `Sentry.AspNetCore` middleware + `Sentry.Extensions.Logging`. `BeforeSend` hook scrubs `User.Email`, `User.Username`, `Request.Data` on `/import/*` paths, breadcrumb data matching `email|phone|name|ballot_image_url`. Keep `election_id`, `cell_id`, `user_id_hash` (SHA-256 of user id — groups events without revealing the id).
+      - **Next.js web:** `@sentry/nextjs` wired via `withSentryConfig` in `next.config.ts`; `instrumentation.ts` initialises server runtime; `sentry.client.config.ts` initialises browser runtime with `sendDefaultPii: false`, `replaysSessionSampleRate: 0`, `tracesSampleRate: 0.2` (prod) / `1.0` (dev). Browser session replays OFF by default.
+      - **Python OCR (FastAPI):** `sentry_sdk.init(integrations=[FastApiIntegration()])`; `before_send` hook scrubs `request.url` query string (ballot image paths) and `request.data` for `/import/*` endpoints.
+
+      Source-map upload: Sentry CLI invoked from `apps/web/package.json` `build:upload-sourcemaps` script as a post-`next build` step in the deploy script (`scripts/dev.sh` deploy variant or new `scripts/deploy.sh`). Source maps NOT served from `apps/web/.next/static/`.
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Telemetry/
+        - apps/api/UNDI.Api/Program.cs
+        - apps/web/
+        - services/ocr/
+        - .env.example
+      new-files:
+        - SentryConfig.cs
+        - sentry.client.config.ts
+        - sentry.server.config.ts
+        - sentry.edge.config.ts
+        - instrumentation.ts
+        - sentry_filter.py
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public void BeforeSend_ScrubsEmailFromUserContext()
+              {
+                  var options = SentryConfig.Build(env: "test");
+                  var ev = new SentryEvent { User = new User { Email = "alice@example.com", Username = "alice" } };
+                  var scrubbed = options.BeforeSend!(ev, null);
+                  scrubbed!.User.Email.Should().BeNull();
+                  scrubbed.User.Username.Should().BeNull();
+              }
+
+              [Fact]
+              public void BeforeSend_DropsRequestBodyOnImportRoster()
+              {
+                  var options = SentryConfig.Build(env: "test");
+                  var ev = SentryEventBuilder.WithRequest("/import/roster", body: "<pdf bytes>");
+                  var scrubbed = options.BeforeSend!(ev, null);
+                  scrubbed!.Request.Data.Should().BeNull();
+              }
+
+              [Fact]
+              public void BeforeSend_KeepsElectionIdContext()
+              {
+                  var options = SentryConfig.Build(env: "test");
+                  var ev = new SentryEvent();
+                  ev.Contexts["election"] = new { id = "e1" };
+                  var scrubbed = options.BeforeSend!(ev, null);
+                  scrubbed!.Contexts.Should().ContainKey("election");
+              }
+          - lang: tsx
+            src: |-
+              test('client-side error captured without user email', () => {
+                const sent: SentryEvent[] = [];
+                initSentry({ beforeSend: (e) => { sent.push(e); return null; } });
+                Sentry.captureException(new Error('boom'), { user: { email: 'alice@example.com' } });
+                expect(sent[0].user?.email).toBeUndefined();
+              });
+          - lang: python
+            src: |-
+              def test_before_send_scrubs_ballot_image_url_from_request_url():
+                  event = {'request': {'url': '/import/roster?file=ballot_3.jpg&format=pdf'}}
+                  scrubbed = before_send(event, None)
+                  assert 'ballot_3.jpg' not in scrubbed['request']['url']
+                  assert 'format=pdf' in scrubbed['request']['url']  # non-PII preserved
+      green:
+        meta-raw: new
+      review:
+        meta-raw: "`sonnet` - `code-reviewer`, `opus` - `security-reviewer`"
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session A — Cycle 004.1 (Sentry hookup — api + web + ocr)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.1 orchestrator for UNDI. Sentry across all three services with PII scrub + source-map upload. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW → SECURITY-REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.1` on `cycle/004.1`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required.
+
+        Parallel-safe with 004.2 (disjoint files; 004.1 doesn't touch `error.tsx` / `layout.tsx`) and 004.4 (disjoint files; 004.1 doesn't touch elections/page.tsx or ElectionEndpoints.cs).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*` (esp. §Security tier).
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/api/UNDI.Api/Program.cs` — middleware pipeline insertion point.
+        6. `apps/api/UNDI.Api/Endpoints/` (esp. `BallotEndpoints.cs`, `ElectionEndpoints.cs`) — request paths that must scrub bodies.
+        7. `services/ocr/main.py` — FastAPI app entry.
+        8. `apps/web/next.config.ts` — wrap with `withSentryConfig`.
+        9. `.env.example` — verify no DSN currently present.
+        10. `scripts/dev.sh` (or `scripts/deploy.sh` if exists) — source-map upload hook target.
+
+        Architecture review: **REQUIRED (opus)** — PII-scrub policy per stack + source-map upload mechanism + DSN/secret storage + sample rate per env + browser-session tracking on/off. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
+
+        - PII scrub list — `email`, `name`, `phone`, ballot image URLs / paths, full request body on `/import/*`, full request body on `/api/ballots/upload-url` + `/image-url` (presigned URLs MUST be scrubbed).
+        - Source-map upload — Sentry CLI invoked as a post-`next build` step in `scripts/deploy.sh` (or extend `dev.sh` deploy variant). Source maps NOT served from `apps/web/.next/static/`.
+        - DSN — public-by-design (Sentry rate-limits per project); but rotate if compromised. Stored in env per stack.
+        - Sample rate — `tracesSampleRate: 0.2` prod / `1.0` dev. Replays OFF (`replaysSessionSampleRate: 0`).
+        - Browser session tracking — OFF (`sendDefaultPii: false`).
+        - `user_id_hash` — SHA-256(user_id) for grouping without revealing.
+        - Q1 default: CI hook in deploy script.
+
+        Threat model (write into cycle notes §"Threat model"):
+
+        - Attacker can: post forged events via leaked DSN; reverse-engineer obfuscated client via leaked source maps; harvest PII from request bodies / breadcrumbs.
+        - Mitigations: Sentry-side rate-limit (configure per project); source maps uploaded server-to-Sentry then stripped from runtime assets; `BeforeSend` hook scrubs PII + request bodies for sensitive paths.
+        - Residual: DSN leak = noise (event quota) not data exfiltration; source-map rotation requires Sentry project rotation if compromised.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.1).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Telemetry/
+        cat apps/api/UNDI.Api/Telemetry/SentryConfig.cs
+        grep -n "UseSentry\|AddSentry" apps/api/UNDI.Api/Program.cs
+        ls apps/web/sentry*.config.ts apps/web/instrumentation.ts
+        cat apps/web/next.config.ts | head -30
+        grep -n "sentry_sdk.init\|before_send" services/ocr/
+        cat .env.example | grep -E "SENTRY_"
+        grep -n "upload-sourcemaps" apps/web/package.json scripts/
+        ls -la apps/web/.next/static/ 2>/dev/null | grep -c "\.map$"  # expect 0 post-build
+        ```
+
+        Gate: pre-cycle `dotnet test` + `npm test` + `pytest services/ocr/` baselines green. + 3 new .NET BeforeSend tests + 1 new Next.js client-side scrub test + 1 new Python before_send test = 5 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web,ocr): cycle 004.1 — sentry
+        ```
+
+        Stage: `apps/api/UNDI.Api/Telemetry/SentryConfig.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Telemetry/SentryConfigTests.cs`, `apps/web/sentry.client.config.ts`, `apps/web/sentry.server.config.ts`, `apps/web/sentry.edge.config.ts`, `apps/web/instrumentation.ts`, `apps/web/next.config.ts` (wrap), `apps/web/package.json` (extend — `build:upload-sourcemaps`), `apps/web/__tests__/sentry-scrub.test.ts`, `services/ocr/main.py` (extend), `services/ocr/sentry_filter.py`, `services/ocr/tests/test_sentry_filter.py`, `scripts/deploy.sh` (or `dev.sh` extension), `.env.example` (extend), `docs/plan-004.yaml`, `docs/cycles/004.1.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.1 commit hash`.
+
+        Out of bounds: no error boundary (004.2); no 404/500 pages (004.9); no toast layer (004.12); no skeleton states (004.3); no Sentry-replay enabled in prod; no PII-permissive integrations.
+
+        STOP conditions: architect NO-GO; source maps detected in runtime static path after build; PII keyword leaks in any test event capture; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts with agent IDs per pass, gate count, two commit hashes, deviations, residual risks.
+      after: ---
+  - id: "004.2"
+    title: Centralised error boundary + retry CTA + offline banner
+    primary:
+      - react-expert
+    deps: []
+    batch: P4.B02
+    arch-review:
+      state: none
+      reason: pattern straight from React docs (`ErrorBoundary` class component + Next.js `app/error.tsx` convention + `navigator.onLine` listener). No architecturally-load-bearing decisions.
+    security-tier: false
+    closes: new — crash-stops-the-app failure mode.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: root-level `app/error.tsx` Next.js convention page renders a fallback UI with friendly copy + \"Try again\" CTA (re-renders the subtree by calling Next.js `reset()`) + \"Back to home\" link. Separate `<ErrorBoundary>` class component wraps subtrees that may throw outside Next.js's automatic boundary (capture pipeline, review canvas). Offline banner: `<OfflineBanner>` mounted in `app/layout.tsx` listens to `online` / `offline` events; renders inline above content when offline; auto-hides on reconnect."
+    file-ownership:
+      dirs:
+        - apps/web/app/error.tsx
+        - apps/web/components/
+        - apps/web/app/layout.tsx
+      new-files:
+        - ErrorBoundary.tsx
+        - OfflineBanner.tsx
+        - app/error.tsx
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('ErrorBoundary renders fallback when child throws', () => {
+                const Bomb = () => { throw new Error('boom'); };
+                render(<ErrorBoundary><Bomb /></ErrorBoundary>);
+                expect(screen.getByText(/something went wrong/i)).toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+              });
+
+              test('Try again resets boundary and re-renders happy child', async () => {
+                let shouldThrow = true;
+                const Maybe = () => { if (shouldThrow) throw new Error('boom'); return <div>ok</div>; };
+                render(<ErrorBoundary><Maybe /></ErrorBoundary>);
+                shouldThrow = false;
+                await userEvent.click(screen.getByRole('button', { name: /try again/i }));
+                expect(await screen.findByText('ok')).toBeInTheDocument();
+              });
+
+              test('offline banner appears when navigator goes offline and hides on reconnect', async () => {
+                render(<OfflineBanner />);
+                expect(screen.queryByRole('status')).not.toBeInTheDocument();
+                Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+                window.dispatchEvent(new Event('offline'));
+                expect(await screen.findByRole('status')).toHaveTextContent(/offline/i);
+                Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+                window.dispatchEvent(new Event('online'));
+                await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+              });
+      green:
+        meta-raw: Next.js convention
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session B — Cycle 004.2 (Error boundary + retry CTA + offline banner)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.2 orchestrator for UNDI. Root `error.tsx` + `ErrorBoundary` class component + `OfflineBanner`. Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.2` on `cycle/004.2`. STOP if not.
+
+        Parallel-safe with 004.1 + 004.4 (disjoint files).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/web/app/layout.tsx` — OfflineBanner mount point.
+        6. Next.js 16 docs on `error.tsx` convention (verify `reset()` signature).
+
+        Architecture review: **none** — pattern straight from React docs. Document skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.2).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/app/error.tsx apps/web/components/ErrorBoundary.tsx apps/web/components/OfflineBanner.tsx
+        grep -n "OfflineBanner\|ErrorBoundary" apps/web/app/layout.tsx
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 3 new tests (ErrorBoundary fallback, Try-again reset, OfflineBanner online/offline transition).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.2 — error boundary
+        ```
+
+        Stage: `apps/web/app/error.tsx`, `apps/web/components/ErrorBoundary.tsx`, `apps/web/components/OfflineBanner.tsx`, `apps/web/app/layout.tsx` (extend), `apps/web/__tests__/error-boundary.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.2.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.2 commit hash`.
+
+        Out of bounds: no Sentry capture (004.1 ships in parallel — leave a TODO + follow-up entry); no 404/500 polish (004.9 extends this file); no toast / skeleton work.
+
+        STOP conditions: 3 REFACTOR without APPROVED; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.3"
+    title: Loading skeletons everywhere
+    primary:
+      - react-expert
+    deps: []
+    batch: P4.B03
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: per-screen tailored vs single generic primitive — Q2 default tailored; verify bundle-size delta and confirm Next.js `loading.tsx` parallel-route convention is the right primitive vs Suspense boundaries
+    security-tier: false
+    closes: new — dev-grade loading-state UX.
+    status: idle
+    shipped: null
+    notes: —
+    scope: 'Scope: per-route `loading.tsx` files using Next.js parallel-route loading convention. Tailored skeleton shape per screen so the placeholder mirrors the final DOM (less CLS, less "loading flash"). Screens covered: `/elections` (10 skeleton rows matching pagination), `/elections/[id]/review` (split-pane skeleton: left image area + right vote-list rows), `/elections/[id]/results-preview` (3-section summary skeleton), `/elections/[id]/dashboard` (bar chart + per-category breakdown skeleton), `/elections/[id]/counting` (progress card + ETA skeleton), `/setup/candidates` (table skeleton during LLM result wait). Built atop shadcn `<Skeleton>` primitive.'
+    file-ownership:
+      dirs:
+        - apps/web/app/*/loading.tsx
+      new-files:
+        - 6 × loading.tsx
+        - optional SkeletonRow.tsx
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('elections loading state renders 10 skeleton rows matching final pagination', () => {
+                render(<ElectionsLoading />);
+                expect(screen.getAllByRole('progressbar')).toHaveLength(10);
+              });
+
+              test('review loading state has split-pane skeleton matching final layout', () => {
+                render(<ReviewLoading />);
+                expect(screen.getByTestId('skeleton-left-pane')).toBeInTheDocument();
+                expect(screen.getByTestId('skeleton-right-pane')).toBeInTheDocument();
+              });
+
+              test('every loading.tsx skeleton has aria-busy and sr-only loading text', () => {
+                render(<ElectionsLoading />);
+                expect(screen.getAllByLabelText(/loading/i).length).toBeGreaterThan(0);
+              });
+      green: {}
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session B — Cycle 004.3 (Loading skeletons everywhere)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.3 orchestrator for UNDI. Per-route `loading.tsx` files using Next.js parallel-route convention; tailored shape per screen. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.3` on `cycle/004.3`. STOP if not.
+
+        Parallel-safe with 004.5 (disjoint files; 004.3 owns NEW `loading.tsx` files only).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. Each target `page.tsx` to mirror the layout: `apps/web/app/elections/page.tsx`, `apps/web/app/elections/[id]/review/page.tsx`, `apps/web/app/elections/[id]/results-preview/page.tsx`, `apps/web/app/elections/[id]/dashboard/page.tsx`, `apps/web/app/elections/[id]/counting/page.tsx`, `apps/web/app/setup/candidates/page.tsx`.
+        6. `apps/web/components/ui/skeleton.tsx` (shadcn `<Skeleton>` primitive).
+
+        Architecture review: **REQUIRED (sonnet)** — per-screen tailored vs single generic primitive (Q2 default tailored); verify Next.js `loading.tsx` parallel-route convention is the right primitive vs Suspense boundaries. Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words. Lock:
+
+        - Primitive — shadcn `<Skeleton>`; no parallel shimmering primitive.
+        - Layout match — ±10% width vs final layout (test asserts via DOM measurement).
+        - Accessibility — `aria-busy` + sr-only "Loading…" text.
+        - Per-route — 6 `loading.tsx` files; no single generic.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.3).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/app/elections/loading.tsx \
+           apps/web/app/elections/[id]/review/loading.tsx \
+           apps/web/app/elections/[id]/results-preview/loading.tsx \
+           apps/web/app/elections/[id]/dashboard/loading.tsx \
+           apps/web/app/elections/[id]/counting/loading.tsx \
+           apps/web/app/setup/candidates/loading.tsx
+        grep -n "aria-busy" apps/web/app/**/loading.tsx
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 3 new tests (skeleton row count, split-pane structure, aria-busy + sr-only).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.3 — loading skeletons
+        ```
+
+        Stage: 6 × `apps/web/app/*/loading.tsx`, optional `apps/web/components/skeletons/SkeletonRow.tsx`, `apps/web/__tests__/loading-skeletons.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.3.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.3 commit hash`.
+
+        Out of bounds: no new shimmer primitive; no Suspense-boundary refactor (use Next.js convention); no edits to `page.tsx` files; no api / ocr changes.
+
+        STOP conditions: architect NO-GO; 3 REFACTOR without APPROVED; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.4"
+    title: Filter + search jobs dashboard
+    primary:
+      - react-expert (cross-cuts dotnet)
+    deps: []
+    batch: P4.B02
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: URL state design + API query shape + status enum taxonomy + search algo — ILIKE sequential scan locked per Q14 because MVP < 10k rows
+    security-tier: false
+    closes: new — discovery gap on 003.20 jobs list when user has > 10 jobs.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: extend 003.20 jobs dashboard with status filter (multi-select dropdown: Setup / Counting / Done / Failed) + title search (`ILIKE %q%`). Driven by URL search params: `/elections?status=Counting,Done&q=ahmad&page=2`. API endpoint `GET /api/elections` accepts `status` (CSV of enum values), `q` (string, max 100 chars), `page` (int ≥ 1, default 1), `pageSize` (int 1–50, default 10). Search uses parameterised `EF.Functions.ILike` against `title` column. No new index at MVP scale."
+    file-ownership:
+      dirs:
+        - apps/web/app/elections/page.tsx
+        - apps/web/components/jobs/
+        - apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+      new-files:
+        - JobsFilter.tsx
+        - JobsSearchInput.tsx
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task ListElections_FilterByStatus_ReturnsOnlyMatchingRows()
+              {
+                  await SeedElectionsAsync(("e1", "Setup"), ("e2", "Counting"), ("e3", "Done"));
+                  var resp = await AuthedClient.GetAsync("/api/elections?status=Counting,Done");
+                  var body = await resp.Content.ReadFromJsonAsync<PagedResponse<ElectionDto>>();
+                  body!.Items.Select(e => e.Title).Should().BeEquivalentTo("e2", "e3");
+              }
+
+              [Fact]
+              public async Task ListElections_SearchByTitle_IlikeMatch()
+              {
+                  await SeedElectionsAsync(("Ahmad bin Ali", "Done"), ("Siti binti Mat", "Done"));
+                  var resp = await AuthedClient.GetAsync("/api/elections?q=ahmad");
+                  var body = await resp.Content.ReadFromJsonAsync<PagedResponse<ElectionDto>>();
+                  body!.Items.Should().ContainSingle(e => e.Title == "Ahmad bin Ali");
+              }
+
+              [Fact]
+              public async Task ListElections_QueryLongerThan100Chars_Returns400()
+              {
+                  var resp = await AuthedClient.GetAsync($"/api/elections?q={new string('a', 101)}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+              }
+
+              [Fact]
+              public async Task ListElections_PaginationRespected()
+              {
+                  await SeedElectionsAsync(Enumerable.Range(1, 15).Select(i => ($"election-{i}", "Done")).ToArray());
+                  var resp = await AuthedClient.GetAsync("/api/elections?page=2&pageSize=10");
+                  var body = await resp.Content.ReadFromJsonAsync<PagedResponse<ElectionDto>>();
+                  body!.Items.Should().HaveCount(5);
+                  body.Page.Should().Be(2);
+              }
+
+              [Fact]
+              public async Task ListElections_InvalidStatusValue_Returns400()
+              {
+                  var resp = await AuthedClient.GetAsync("/api/elections?status=BOGUS");
+                  resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+              }
+          - lang: tsx
+            src: |-
+              test('changing status filter updates URL query string and refetches', async () => {
+                render(<JobsDashboard />);
+                await userEvent.click(screen.getByRole('combobox', { name: /status/i }));
+                await userEvent.click(screen.getByRole('option', { name: /counting/i }));
+                expect(window.location.search).toContain('status=Counting');
+              });
+
+              test('search input debounces 250ms and then updates query string', async () => {
+                vi.useFakeTimers();
+                render(<JobsDashboard />);
+                await userEvent.type(screen.getByRole('searchbox'), 'ahmad');
+                vi.advanceTimersByTime(250);
+                expect(window.location.search).toContain('q=ahmad');
+              });
+
+              test('back-button restores prior filter state', async () => {
+                render(<JobsDashboard />);
+                await userEvent.click(screen.getByRole('combobox', { name: /status/i }));
+                await userEvent.click(screen.getByRole('option', { name: /counting/i }));
+                window.history.back();
+                await waitFor(() => expect(window.location.search).not.toContain('status=Counting'));
+              });
+      green: {}
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session C — Cycle 004.4 (Filter + search jobs dashboard)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.4 orchestrator for UNDI. Filter (status enum multi-select) + search (ILIKE title) on the 003.20 jobs dashboard. URL-driven state. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.4` on `cycle/004.4`. STOP if not.
+
+        Parallel-safe with 004.1 + 004.2 (disjoint files).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `docs/cycles/003.20.md` — current jobs dashboard contract.
+        6. `apps/web/app/elections/page.tsx`.
+        7. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — existing list endpoint.
+        8. `apps/api/UNDI.Api/Models/` — confirm `CountingStatus` enum values.
+
+        Architecture review: **REQUIRED (sonnet)** — URL state design + API query shape + status enum taxonomy + search algo (ILIKE sequential, no full-text). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words. Lock:
+
+        - URL state — `?status=Counting,Done&q=ahmad&page=2&pageSize=10`. Multi-select status via CSV.
+        - API endpoint — extend existing `GET /api/elections` to accept `status` (CSV; validate against enum), `q` (string, max 100 chars), `page` (int ≥ 1), `pageSize` (int 1–50, default 10). Return existing `PagedResponse<ElectionDto>`.
+        - Search algo — `EF.Functions.ILike(e.Title, $"%{q}%")` parameterised. No `pg_trgm` GIN index at MVP (Q14 sequential scan).
+        - Debounce — client-side 250ms on search input.
+        - Back-button — URL state survives via `useSearchParams`.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.4).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/components/jobs/
+        cat apps/web/components/jobs/JobsFilter.tsx
+        cat apps/web/components/jobs/JobsSearchInput.tsx
+        grep -n "status\|page\|pageSize\|q\b" apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        grep -n "EF.Functions.ILike" apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        ```
+
+        Gate: pre-cycle `dotnet test` + `npm test` baselines + 5 new .NET tests (status filter, ILIKE match, q > 100 chars 400, pagination, invalid status 400) + 3 new web tests (URL state, debounce, back-button) = 8 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web): cycle 004.4 — jobs filter
+        ```
+
+        Stage: `apps/web/app/elections/page.tsx` (extend), `apps/web/components/jobs/JobsFilter.tsx`, `apps/web/components/jobs/JobsSearchInput.tsx`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Endpoints/ElectionListTests.cs`, `apps/web/__tests__/jobs-filter.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.4.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.4 commit hash`.
+
+        Out of bounds: no full-text index (`pg_trgm` GIN); no new pagination contract (reuse offset); no schema migrations; no other endpoint changes.
+
+        STOP conditions: architect NO-GO; SQL string concatenation detected in REVIEW; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.5"
+    title: Public results share page
+    primary:
+      - dotnet-expert (cross-cuts react)
+    deps:
+      - "004.1"
+    batch: P4.B03
+    arch-review:
+      state: required
+      tier: opus
+      reason: JWT scope claims + revocation model + subset-data DTO + rate-limit on public endpoint + noindex policy + TTL default + name-collision check vs 003.13 resume token
+    security-tier: true
+    closes: new — opt-in public share with finalised results.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required: token leak via browser history / referrer / Sentry breadcrumbs; horizontal escalation via token swap; replay after intended recipient access; mass-scrape of public endpoints; PII leak through subset DTO; share-token confused with resume-token (003.13). Mitigations: short TTL (Q7 default 7 days), blacklist revocation table (Q8), strict subset DTO (no PII, no per-ballot images), per-IP rate-limit on `/api/share/*` (reuse 003.9 middleware), `noindex` meta by default (Q3), distinct claim `scope: 'public:results'` and distinct endpoint path from 003.13 resume token.
+
+      Scope: stateless JWT signed with server key (HS256). Claims: `{ election_id, scope: 'public:results', exp, jti }`. Token issued on owner action via `POST /api/elections/{id}/share-token` (authed). Token URL: `/share/{token}` (public). Read endpoint `GET /api/share/{token}` validates signature + expiry + revocation, returns minimal subset DTO `{ title, finalised_at, categories: [{ name, candidates: [{ name, votes }] }] }`. No `user_id`, no ballot count, no images. Revocation table `revoked_share_tokens (jti uuid primary key, revoked_at timestamptz not null)` checked per request. Public page `/share/[token]/page.tsx` renders branded results with `<meta name="robots" content="noindex,nofollow">` (default; user opt-in to remove via per-share `indexable: true` flag — deferred).
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Endpoints/
+        - apps/api/UNDI.Api/Auth/
+        - apps/api/UNDI.Api/Models/
+        - apps/api/UNDI.Api/Program.cs
+        - apps/web/app/share/[token]/
+        - supabase/migrations/
+      new-files:
+        - ShareEndpoints.cs
+        - ShareTokenService.cs
+        - RevokedShareToken.cs
+        - share/[token]/page.tsx
+        - share/[token]/layout.tsx
+        - 00X_revoked_share_tokens.sql
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task GetShare_ValidToken_ReturnsSubsetDto()
+              {
+                  var (election, token) = await SeedFinalisedElectionWithShareToken();
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{token}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  var body = await resp.Content.ReadFromJsonAsync<PublicShareDto>();
+                  body!.Title.Should().Be(election.Title);
+                  body.Categories.Should().NotBeEmpty();
+              }
+
+              [Fact]
+              public async Task GetShare_ExpiredToken_Returns401()
+              {
+                  var token = IssueShareToken(electionId: Guid.NewGuid(), expiresIn: TimeSpan.FromSeconds(-1));
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{token}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+              }
+
+              [Fact]
+              public async Task GetShare_TamperedSignature_Returns401()
+              {
+                  var token = IssueShareToken(electionId: Guid.NewGuid(), expiresIn: TimeSpan.FromDays(7));
+                  var tampered = token[..^4] + "AAAA";
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{tampered}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+              }
+
+              [Fact]
+              public async Task GetShare_RevokedToken_Returns403()
+              {
+                  var (election, token, jti) = await SeedFinalisedElectionWithShareToken();
+                  await Db.RevokedShareTokens.AddAsync(new RevokedShareToken { Jti = jti, RevokedAt = DateTime.UtcNow });
+                  await Db.SaveChangesAsync();
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{token}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+              }
+
+              [Fact]
+              public async Task GetShare_WrongScope_Returns401()
+              {
+                  var token = IssueTokenWithScope(electionId: Guid.NewGuid(), scope: "private:full");
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{token}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+              }
+
+              [Fact]
+              public async Task GetShare_ResponseDoesNotContainPii()
+              {
+                  var (_, token) = await SeedFinalisedElectionWithShareToken();
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{token}");
+                  var raw = await resp.Content.ReadAsStringAsync();
+                  raw.Should().NotContain("user_id");
+                  raw.Should().NotContain("ballot_image_url");
+                  raw.Should().NotContain("email");
+              }
+
+              [Fact]
+              public async Task GetShare_RateLimitExceeded_Returns429()
+              {
+                  var (_, token) = await SeedFinalisedElectionWithShareToken();
+                  for (int i = 0; i < 60; i++)
+                      await UnauthedClient.GetAsync($"/api/share/{token}");
+                  var resp = await UnauthedClient.GetAsync($"/api/share/{token}");
+                  resp.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+                  resp.Headers.Should().ContainKey("Retry-After");
+              }
+
+              [Fact]
+              public async Task PostShareToken_NonOwnerCaller_Returns403()
+              {
+                  var election = await SeedFinalisedElectionAsync(ownerId: OtherUserId);
+                  var resp = await AuthedClient.PostAsync($"/api/elections/{election.Id}/share-token", null);
+                  resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+              }
+          - lang: tsx
+            src: |-
+              test('share page renders results with noindex meta tag by default', async () => {
+                const page = await render(<SharePage params={{ token: 'valid-jwt' }} />);
+                const meta = page.container.ownerDocument.querySelector('meta[name="robots"]');
+                expect(meta).toHaveAttribute('content', expect.stringContaining('noindex'));
+              });
+      green:
+        meta-raw: new
+      review:
+        meta-raw: "`sonnet` - `code-reviewer`, `opus` - `security-reviewer`"
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session A — Cycle 004.5 (Public results share page)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.5 orchestrator for UNDI. Stateless JWT share token + `/api/share/{token}` read endpoint + `/share/[token]` public page. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW → SECURITY-REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.5` on `cycle/004.5`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required.
+
+        Parallel-safe with 004.3 (disjoint files).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*` (esp. §Security tier).
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `docs/cycles/003.13.md` — resume token shape (verify no claim/path collision with share token).
+        6. `docs/cycles/003.16.md` — finalise contract (share token issued from finalised election).
+        7. `docs/cycles/003.9.md` — rate-limit middleware (reused on share endpoint).
+        8. `apps/api/UNDI.Api/Auth/ResumeTokenService.cs` — pattern to model `ShareTokenService` after.
+        9. `apps/api/UNDI.Api/Endpoints/` — endpoint group registration convention.
+        10. `supabase/migrations/` — pick next migration number.
+
+        Architecture review: **REQUIRED (opus)** — JWT scope claims + revocation model + subset-data DTO + rate-limit on public endpoint + noindex policy + TTL default + name-collision check vs 003.13 resume token. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
+
+        - Claims — `{ election_id, scope: 'public:results', exp, jti }`. Distinct `scope` from resume token (`private:resume`). Distinct endpoint path (`/api/share/*` vs `/elections/{id}/counting?resume=...`).
+        - TTL — 7 days default (Q7). Per-share override deferred.
+        - Revocation — blacklist table `revoked_share_tokens(jti, revoked_at)`. Indexed on `jti`. Checked per request.
+        - Subset DTO — `{ title, finalised_at, categories: [{ name, candidates: [{ name, votes }] }] }`. ZERO PII fields (assert via test).
+        - Rate-limit — reuse 003.9 middleware; key by IP; lower threshold than authed (e.g. 30/min).
+        - noindex — `<meta name="robots" content="noindex,nofollow">` default. Opt-in `indexable: true` flag deferred.
+        - Signing — HS256 with server key in env. JWT alg locked in validator (no `alg=none` accept).
+        - Issue endpoint — `POST /api/elections/{id}/share-token` (authed, owner-checked). Returns `{ token, expiresAt }`.
+
+        Threat model (write into cycle notes §"Threat model"):
+
+        - Attacker can: leak token via browser history / referrer / Sentry; harvest tokens via brute-force; horizontally escalate by swapping election_id in claim; replay after recipient access; mass-scrape /api/share/*.
+        - Mitigations: short TTL (7d); HS256 sig; jti UUIDv4 (not enumerable); rate-limit; subset DTO with zero PII; revocation table; noindex; signing key never logged.
+        - Residual: leaked URL valid until expiry or revocation — user can rotate.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.5).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Endpoints/ShareEndpoints.cs apps/api/UNDI.Api/Auth/ShareTokenService.cs
+        grep -n "MapShareEndpoints\|UseShareTokens" apps/api/UNDI.Api/Program.cs
+        grep -n "public:results\|private:resume" apps/api/UNDI.Api/Auth/
+        ls apps/web/app/share/[token]/page.tsx apps/web/app/share/[token]/layout.tsx
+        ls supabase/migrations/ | tail -3
+        grep -n "noindex" apps/web/app/share/
+        ```
+
+        Gate: pre-cycle baselines + 8 new .NET tests (valid token, expired 401, tampered 401, revoked 403, wrong scope 401, no PII, rate-limit 429, non-owner issue 403) + 1 web test (noindex meta) = 9 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web): cycle 004.5 — public share
+        ```
+
+        Stage: `apps/api/UNDI.Api/Endpoints/ShareEndpoints.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — issue endpoint), `apps/api/UNDI.Api/Auth/ShareTokenService.cs`, `apps/api/UNDI.Api/Models/RevokedShareToken.cs`, `apps/api/UNDI.Api/Models/PublicShareDto.cs`, `apps/api/UNDI.Api/Program.cs` (extend — endpoint + rate-limit policy), `apps/api/UNDI.Api.Tests/Endpoints/ShareEndpointsTests.cs`, `apps/web/app/share/[token]/page.tsx`, `apps/web/app/share/[token]/layout.tsx`, `apps/web/__tests__/share-page.test.tsx`, `supabase/migrations/00X_revoked_share_tokens.sql`, `docs/plan-004.yaml`, `docs/cycles/004.5.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.5 commit hash`.
+
+        Out of bounds: no public bucket / public CDN (presigned-only); no indexable opt-in flag (deferred); no per-share TTL override (deferred); no Open Graph meta (004.14 owns); no asymmetric signing (HS256 only at MVP).
+
+        STOP conditions: architect NO-GO; PII keyword detected in DTO test; either reviewer NEEDS FIX after 3 REFACTOR; share-token scope or claim name collides with resume-token (003.13); cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts with agent IDs per pass, gate count, two commit hashes, deviations, residual risks.
+      after: ---
+  - id: "004.6"
+    title: Demo mode (sample-data ride-through)
+    primary:
+      - react-expert
+    deps: []
+    batch: P4.B01
+    arch-review:
+      state: none
+      reason: sample-data fixtures + a read-only flag. Mechanical.
+    security-tier: false
+    closes: new — onboarding-without-commitment path from the landing page.
+    status: idle
+    shipped: null
+    notes: —
+    scope: 'Scope: `/demo/page.tsx` (new) renders a pre-populated wizard result (sample election with 3 sample ballots) and lands the user directly on the review screen using sample-data fixtures. Read-only — all mutation hooks short-circuit when `inDemoMode` context flag is true; UI shows "Demo mode — changes not saved" inline. `<DemoBanner>` mounted persistently (visible on every demo page). CTAs: "Restart demo" (resets local sample state); "Sign up to keep your work" (exits demo to register modal flow from 003.8). Sample ballot images committed under `apps/web/public/demo/` (3 small JPEGs < 50KB each).'
+    file-ownership:
+      dirs:
+        - apps/web/app/demo/
+        - apps/web/lib/demo/
+        - apps/web/components/demo/
+        - apps/web/public/demo/
+        - apps/web/app/page.tsx
+      new-files:
+        - demo/page.tsx
+        - fixtures.ts
+        - DemoBanner.tsx
+        - 3 sample JPEGs
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('Try demo link on landing routes to /demo', async () => {
+                render(<LandingPage />);
+                await userEvent.click(screen.getByRole('link', { name: /try demo/i }));
+                expect(mockRouter.push).toHaveBeenCalledWith('/demo');
+              });
+
+              test('demo page renders sample election with 3 sample ballots', () => {
+                render(<DemoPage />);
+                expect(screen.getByText(/sample election/i)).toBeInTheDocument();
+                expect(screen.getAllByTestId('ballot-thumbnail')).toHaveLength(3);
+              });
+
+              test('demo page does not POST any writes to /api', async () => {
+                const writeMock = vi.fn();
+                server.use(http.post('/api/*', () => { writeMock(); return HttpResponse.json({}); }));
+                render(<DemoPage />);
+                await userEvent.click(screen.getByText(/vote 1/i));
+                expect(writeMock).not.toHaveBeenCalled();
+              });
+
+              test('Restart demo button resets review state to pristine', async () => {
+                render(<DemoPage />);
+                await userEvent.click(screen.getByText(/vote 1/i));
+                await userEvent.click(screen.getByRole('button', { name: /restart demo/i }));
+                expect(screen.getByText(/vote 1/i)).toBeInTheDocument(); // back to initial label
+              });
+
+              test('Sign up to keep your work opens register modal', async () => {
+                render(<DemoPage />);
+                await userEvent.click(screen.getByRole('button', { name: /sign up to keep/i }));
+                expect(await screen.findByRole('dialog', { name: /register/i })).toBeInTheDocument();
+              });
+      green:
+        meta-raw: sample election + sample tally + sample cells
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session B — Cycle 004.6 (Demo mode)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.6 orchestrator for UNDI. Demo mode: `/demo/page.tsx` renders pre-populated sample election + 3 sample ballots in read-only mode; landing page gets "Try demo" CTA. Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.6` on `cycle/004.6`. STOP if not.
+
+        Parallel-safe with 004.15 (disjoint files; 004.15 doesn't touch `app/page.tsx`).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md`.
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
+        4. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/003.1.md` (landing page CTAs — Try-demo joins) + `docs/cycles/003.15.md` (review screen — demo lands here).
+        7. `apps/web/app/page.tsx` — landing source.
+        8. `apps/web/app/elections/[id]/review/page.tsx` — review structure to model demo against.
+
+        Architecture review: **none** — sample-data fixtures + read-only flag. Document this skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.6).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/app/demo/
+        ls apps/web/lib/demo/
+        ls apps/web/components/demo/
+        ls apps/web/public/demo/
+        cat apps/web/lib/demo/fixtures.ts | head -40
+        grep -n "inDemoMode\|isDemo" apps/web/
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 5 new tests (Try-demo route, sample ballots count, no POST writes, restart-demo reset, sign-up-to-keep opens modal).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.6 — demo mode
+        ```
+
+        Stage: `apps/web/app/demo/page.tsx`, `apps/web/lib/demo/fixtures.ts`, `apps/web/components/demo/DemoBanner.tsx`, `apps/web/public/demo/sample-1.jpg`, `apps/web/public/demo/sample-2.jpg`, `apps/web/public/demo/sample-3.jpg`, `apps/web/app/page.tsx` (extend), `apps/web/__tests__/demo.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.6.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.6 commit hash`.
+
+        Out of bounds: no real API writes; no `apps/api/`; no `services/ocr/`; no migrations; no auth changes.
+
+        STOP conditions: 3 REFACTOR without APPROVED; sample images > 50KB; demo POSTs hit `/api/*`; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.7"
+    title: Healthcheck endpoints
+    primary:
+      - dotnet-expert (cross-cuts python
+      - react)
+    deps:
+      - "004.1"
+    batch: P4.B04
+    arch-review:
+      state: none
+      reason: table-stakes liveness / readiness endpoints; well-trodden pattern.
+    security-tier: false
+    closes: new — Caddy upstream-check + external uptime monitor + readyz gate for orchestration.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      Scope: per-service `/healthz` (liveness) and `/readyz` (readiness).
+
+      - **.NET API:** `/healthz` returns 200 + `{ service: "api", version: "<git-sha>" }`. `/readyz` runs `SELECT 1` on DB; returns 503 + `{ db: "down", error: "<sanitised>" }` on failure.
+      - **Python OCR (FastAPI):** `/healthz` returns 200 + `{ service: "ocr", version: "<git-sha>" }`. `/readyz` checks `GEMINI_API_KEY` env var present (no real Gemini API call — would burn quota); returns 503 if absent.
+      - **Next.js web:** `/healthz` route handler returns 200 + `{ service: "web", version: "<git-sha>" }`. No `/readyz` (stateless).
+
+      Git SHA injected at build time via `NEXT_PUBLIC_GIT_SHA` (web), `BUILD_VERSION` (api), `OCR_VERSION` (ocr). CI / deploy script sets these from `git rev-parse --short HEAD`.
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Endpoints/
+        - apps/api/UNDI.Api/Program.cs
+        - services/ocr/main.py
+        - apps/web/app/healthz/
+      new-files:
+        - HealthEndpoints.cs
+        - web/app/healthz/route.ts
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Healthz_ReturnsOkWithServiceAndVersion()
+              {
+                  var resp = await UnauthedClient.GetAsync("/healthz");
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  var body = await resp.Content.ReadFromJsonAsync<HealthzResponse>();
+                  body!.Service.Should().Be("api");
+                  body.Version.Should().NotBeNullOrEmpty();
+              }
+
+              [Fact]
+              public async Task Readyz_DbDown_Returns503()
+              {
+                  using var ctx = new TestContext();
+                  ctx.SimulateDbOutage();
+                  var resp = await ctx.UnauthedClient.GetAsync("/readyz");
+                  resp.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+              }
+
+              [Fact]
+              public async Task Healthz_DoesNotRequireAuth()
+              {
+                  var resp = await UnauthedClient.GetAsync("/healthz");
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+              }
+          - lang: python
+            src: |-
+              def test_healthz_returns_service_and_version(client):
+                  resp = client.get("/healthz")
+                  assert resp.status_code == 200
+                  body = resp.json()
+                  assert body["service"] == "ocr"
+                  assert body["version"]
+
+              def test_readyz_missing_gemini_key_returns_503(monkeypatch, client):
+                  monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+                  resp = client.get("/readyz")
+                  assert resp.status_code == 503
+          - lang: tsx
+            src: |-
+              test('healthz route returns 200 with service web', async () => {
+                const res = await fetch('http://localhost:3000/healthz');
+                expect(res.status).toBe(200);
+                const body = await res.json();
+                expect(body.service).toBe('web');
+              });
+      green:
+        meta-raw: new — extension `MapHealthEndpoints`
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session A — Cycle 004.7 (Healthcheck endpoints)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.7 orchestrator for UNDI. Per-service `/healthz` + `/readyz`. Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.7` on `cycle/004.7`. STOP if not.
+
+        Parallel-safe with 004.9 + 004.12 + 004.13 (disjoint files; 004.7 owns NEW endpoints + Program.cs registration line).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/api/UNDI.Api/Program.cs` — endpoint registration pattern.
+        6. `services/ocr/main.py` — FastAPI app entry.
+        7. `scripts/dev.sh` or `scripts/deploy.sh` — confirm git SHA injection mechanism (`BUILD_VERSION`, `OCR_VERSION`, `NEXT_PUBLIC_GIT_SHA`).
+
+        Architecture review: **none** — table-stakes pattern. Document skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.7).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Endpoints/HealthEndpoints.cs
+        grep -n "MapHealthEndpoints\|/healthz\|/readyz" apps/api/UNDI.Api/Program.cs
+        grep -n "/healthz\|/readyz" services/ocr/main.py
+        ls apps/web/app/healthz/route.ts
+        ```
+
+        Gate: pre-cycle baselines + 3 new .NET tests + 2 new Python tests + 1 new web test = 6 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web,ocr): cycle 004.7 — healthcheck
+        ```
+
+        Stage: `apps/api/UNDI.Api/Endpoints/HealthEndpoints.cs`, `apps/api/UNDI.Api/Program.cs` (extend — single endpoint group registration line), `apps/api/UNDI.Api.Tests/Endpoints/HealthEndpointsTests.cs`, `services/ocr/main.py` (extend), `services/ocr/tests/test_healthz.py`, `apps/web/app/healthz/route.ts`, `apps/web/__tests__/healthz.test.ts`, `scripts/deploy.sh` (extend — set BUILD_VERSION / OCR_VERSION / NEXT_PUBLIC_GIT_SHA from `git rev-parse --short HEAD`), `docs/plan-004.yaml`, `docs/cycles/004.7.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.7 commit hash`.
+
+        Out of bounds: no auth on healthcheck endpoints (intentional); no real Gemini API ping (would burn quota — env-var presence only); no metrics export (not in scope).
+
+        STOP conditions: 3 REFACTOR without APPROVED; readyz response time > 100ms in test; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.8"
+    title: HTTP security headers
+    primary:
+      - dotnet-expert (cross-cuts infra
+      - react)
+    deps:
+      - "004.1"
+      - "004.15"
+    batch: P4.B05
+    arch-review:
+      state: required
+      tier: opus
+      reason: CSP allow-list per Q4 + COEP `credentialless` vs `require-corp` + camera permission via Permissions-Policy + HSTS preload commitment + edge vs app-layer split + nonce generation strategy
+    security-tier: true
+    closes: new — class-of-attack mitigation (XSS, clickjacking, MIME sniffing, framing, referrer leak).
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required: stored / reflected XSS (CSP blocks inline execution); clickjacking (`frame-ancestors` + `X-Frame-Options`); MIME sniffing (`X-Content-Type-Options: nosniff`); referrer leak (`Referrer-Policy`); cross-origin spectre-style isolation gaps (COOP + COEP); third-party tracking (`Permissions-Policy: interest-cohort=()`). Residual: CSP `style-src 'unsafe-inline'` retained for Tailwind (well-known compromise — alternative is per-component nonce, too invasive at MVP); `connect-src` allow-list must include Sentry + Supabase + R2 origins, configured per env.
+
+      Scope: defense-in-depth headers at Caddy edge + Next.js middleware. Caddy applies global headers to all responses (including api + ocr); Next.js middleware additionally applies CSP per HTML route with a per-request nonce.
+
+      Headers (Caddy global):
+
+      - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+      - `X-Frame-Options: DENY`
+      - `X-Content-Type-Options: nosniff`
+      - `Referrer-Policy: strict-origin-when-cross-origin`
+      - `Cross-Origin-Opener-Policy: same-origin`
+      - `Cross-Origin-Embedder-Policy: credentialless`
+      - `Permissions-Policy: camera=(self), microphone=(), geolocation=(), interest-cohort=()`
+
+      Headers (Next.js middleware, HTML routes only):
+
+      - `Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-<gen>' https://challenges.cloudflare.com https://*.sentry.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.r2.cloudflarestorage.com https://*.supabase.co; connect-src 'self' https://*.sentry.io wss://*.supabase.co https://*.supabase.co https://*.r2.cloudflarestorage.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests`
+    file-ownership:
+      dirs:
+        - infra/caddy/Caddyfile
+        - apps/web/middleware.ts
+        - apps/web/lib/csp.ts
+        - apps/api/UNDI.Api/Middleware/
+        - apps/api/UNDI.Api/Program.cs
+      new-files:
+        - middleware.ts
+        - csp.ts
+        - SecurityHeadersMiddleware.cs
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task AnyApiResponse_IncludesHstsHeaderWithPreload()
+              {
+                  var resp = await UnauthedClient.GetAsync("/healthz");
+                  resp.Headers.Should().ContainKey("Strict-Transport-Security");
+                  resp.Headers.GetValues("Strict-Transport-Security").Single().Should().Contain("preload");
+              }
+
+              [Fact]
+              public async Task ApiResponse_IncludesNosniffAndFrameOptions()
+              {
+                  var resp = await UnauthedClient.GetAsync("/healthz");
+                  resp.Headers.GetValues("X-Content-Type-Options").Single().Should().Be("nosniff");
+                  resp.Headers.GetValues("X-Frame-Options").Single().Should().Be("DENY");
+              }
+          - lang: tsx
+            src: |-
+              test('HTML route response includes CSP with required allow-list', async () => {
+                const res = await fetch('http://localhost:3000/');
+                const csp = res.headers.get('content-security-policy')!;
+                expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+'/);
+                expect(csp).toContain('https://challenges.cloudflare.com');
+                expect(csp).toContain("frame-ancestors 'none'");
+              });
+
+              test('CSP nonce changes between requests', async () => {
+                const a = (await fetch('http://localhost:3000/')).headers.get('content-security-policy')!;
+                const b = (await fetch('http://localhost:3000/')).headers.get('content-security-policy')!;
+                const nonceA = a.match(/nonce-([A-Za-z0-9+/=]+)/)![1];
+                const nonceB = b.match(/nonce-([A-Za-z0-9+/=]+)/)![1];
+                expect(nonceA).not.toBe(nonceB);
+              });
+
+              test('HTML route includes Permissions-Policy allowing camera self', async () => {
+                const res = await fetch('http://localhost:3000/elections/x/capture');
+                const pp = res.headers.get('permissions-policy')!;
+                expect(pp).toMatch(/camera=\(self\)/);
+              });
+      green:
+        meta-raw: global, all hosts
+      review:
+        meta-raw: "`sonnet` - `code-reviewer`, `opus` - `security-reviewer`"
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session A — Cycle 004.8 (HTTP security headers)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.8 orchestrator for UNDI. CSP (with per-request nonce) + HSTS + X-Frame-Options + nosniff + Referrer-Policy + COOP/COEP + Permissions-Policy. Caddy edge + Next.js middleware + .NET middleware. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW → SECURITY-REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.8` on `cycle/004.8`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required.
+
+        Parallel-safe with 004.14 (disjoint files; 004.8 owns `middleware.ts`/`Caddyfile`/`SecurityHeadersMiddleware.cs`; 004.14 owns `metadata.ts` + OG assets + page.tsx metadata edits).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*` (esp. §Security tier).
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `infra/caddy/Caddyfile` — global header insertion point.
+        6. `apps/api/UNDI.Api/Program.cs` — middleware pipeline order.
+        7. `apps/web/next.config.ts` — confirm Next.js middleware not already in use.
+        8. `docs/cycles/004.1.md` — Sentry beacon host (CSP allow-list).
+        9. `docs/cycles/004.15.md` — R2 host pattern (CSP allow-list).
+        10. `docs/cycles/003.9.md` — Turnstile script src (CSP allow-list).
+
+        Architecture review: **REQUIRED (opus)** — CSP allow-list per Q4 + COEP `credentialless` vs `require-corp` + camera permission via Permissions-Policy + HSTS preload commitment + edge vs app-layer split + nonce generation strategy. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
+
+        - CSP allow-list — `script-src` includes `'nonce-<gen>'` + Sentry + Turnstile; `connect-src` includes Sentry + Supabase + R2; `img-src` includes R2 + Supabase + data: + blob:; `frame-ancestors 'none'`.
+        - COEP — `credentialless` (allows third-party images from R2 without CORP).
+        - HSTS — `max-age=63072000; includeSubDomains; preload`. Preload list submission documented as a one-shot manual step in §Cycle follow-ups.
+        - Permissions-Policy — `camera=(self), microphone=(), geolocation=(), interest-cohort=()`.
+        - Nonce — cryptographically random ≥ 128-bit per request; regenerated each render.
+        - Edge vs app-layer — Caddy applies global headers (all hosts); Next.js middleware applies CSP per HTML route with nonce. .NET middleware applies HSTS / nosniff / Referrer for API responses.
+        - CSP enforce (not report-only) in prod. Dev MAY use report-only via env flag.
+
+        Threat model (write into cycle notes §"Threat model"):
+
+        - Attacker can: inject XSS via reflected / stored input; clickjack via iframe; sniff MIME-typed responses; leak referrer; cross-origin spectre-style attacks; track via interest-cohort.
+        - Mitigations: CSP with nonce blocks inline script execution; frame-ancestors + X-Frame-Options block iframe; nosniff blocks MIME confusion; Referrer-Policy strict-origin-when-cross-origin; COOP same-origin + COEP credentialless isolate the browsing context; interest-cohort=() blocks Topics API.
+        - Residual: `style-src 'unsafe-inline'` retained for Tailwind (compromise documented); CSP can't block legitimate-domain XSS sources — keep input validation.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.8).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        cat infra/caddy/Caddyfile
+        ls apps/web/middleware.ts apps/web/lib/csp.ts
+        grep -n "SecurityHeadersMiddleware\|UseSecurityHeaders" apps/api/UNDI.Api/Program.cs apps/api/UNDI.Api/Middleware/
+        grep -n "Content-Security-Policy" apps/web/middleware.ts apps/web/lib/csp.ts
+        grep -n "Permissions-Policy\|camera=" apps/web/lib/csp.ts infra/caddy/Caddyfile
+        ```
+
+        Gate: pre-cycle baselines + 2 new .NET header tests + 3 new web CSP / nonce / Permissions-Policy tests = 5 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web,infra): cycle 004.8 — sec headers
+        ```
+
+        Stage: `infra/caddy/Caddyfile` (extend), `apps/web/middleware.ts`, `apps/web/lib/csp.ts`, `apps/api/UNDI.Api/Middleware/SecurityHeadersMiddleware.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Middleware/SecurityHeadersTests.cs`, `apps/web/__tests__/csp.test.ts`, `docs/plan-004.yaml`, `docs/cycles/004.8.md` (with §Threat model + HSTS preload follow-up). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.8 commit hash`.
+
+        Out of bounds: no removal of `'unsafe-inline'` from style-src (Tailwind compromise); no CSP report-URI to third-party (privacy); no shadcn / Tailwind config edits; no auth-related middleware changes.
+
+        STOP conditions: architect NO-GO; CSP nonce identical between two requests in test; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts with agent IDs per pass, gate count, two commit hashes, HSTS preload follow-up logged, deviations, residual risks.
+      after: ---
+  - id: "004.9"
+    title: Custom 404 / 500 pages
+    primary:
+      - react-expert
+    deps:
+      - "004.2"
+    batch: P4.B04
+    arch-review:
+      state: none
+      reason: "`not-found.tsx` + extends `error.tsx` from 004.2. Visual polish on existing convention."
+    security-tier: false
+    closes: new — dev-grade default Next.js error pages look unprofessional.
+    status: idle
+    shipped: null
+    notes: —
+    scope: 'Scope: `app/not-found.tsx` renders branded 404 page with friendly copy + "Back to home" + "Sign in" CTAs; HTTP status 404 set via Next.js convention. Extend `app/error.tsx` from 004.2 with branded illustration + clearer copy + Sentry capture (post-004.1). Per-route `error.tsx` for wizard / elections routes inherits root unless overridden. SVG illustrations inline or under `apps/web/public/illustrations/`.'
+    file-ownership:
+      dirs:
+        - apps/web/app/not-found.tsx
+        - apps/web/app/error.tsx
+        - apps/web/public/illustrations/
+      new-files:
+        - not-found.tsx
+        - SVGs
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('GET unknown path returns 404 status with NotFound copy', async () => {
+                const res = await fetch('http://localhost:3000/this-does-not-exist');
+                expect(res.status).toBe(404);
+                const html = await res.text();
+                expect(html).toMatch(/page not found/i);
+              });
+
+              test('NotFound page exposes Back-to-home CTA', () => {
+                render(<NotFoundPage />);
+                expect(screen.getByRole('link', { name: /back to home/i })).toHaveAttribute('href', '/');
+              });
+
+              test('Error page captures error to Sentry on render', () => {
+                const captureMock = vi.spyOn(Sentry, 'captureException');
+                const error = new Error('boom');
+                render(<ErrorPage error={error} reset={() => {}} />);
+                expect(captureMock).toHaveBeenCalledWith(error);
+              });
+
+              test('Error page does not render the stack trace to the user', () => {
+                const error = new Error('boom');
+                error.stack = 'at internal/path/that/should/not/leak.tsx:42';
+                render(<ErrorPage error={error} reset={() => {}} />);
+                expect(screen.queryByText(/internal\/path/)).not.toBeInTheDocument();
+              });
+      green:
+        meta-raw: from 004.2
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session B — Cycle 004.9 (Custom 404 / 500 pages)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.9 orchestrator for UNDI. `app/not-found.tsx` + polish on `app/error.tsx` (extends 004.2). Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.9` on `cycle/004.9`. STOP if not.
+
+        Parallel-safe with 004.7 + 004.12 + 004.13 (disjoint files; 004.9 EXTENDS 004.2's `error.tsx` which is already merged from B02).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/web/app/error.tsx` — current (post-004.2). Extension target.
+        6. `docs/cycles/004.1.md` — Sentry capture pattern (post-004.1, already merged).
+
+        Architecture review: **none** — visual polish on existing convention. Document skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.9).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/app/not-found.tsx apps/web/app/error.tsx
+        grep -n "Sentry.captureException" apps/web/app/error.tsx
+        ls apps/web/public/illustrations/
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 4 new tests (404 status, Back-to-home CTA, Sentry capture, no stack trace leak).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.9 — 404 / 500 pages
+        ```
+
+        Stage: `apps/web/app/not-found.tsx`, `apps/web/app/error.tsx` (extend), `apps/web/public/illustrations/*.svg`, `apps/web/__tests__/error-pages.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.9.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.9 commit hash`.
+
+        Out of bounds: no error-boundary primitive changes (004.2 owns); no Sentry init changes (004.1 owns); no api / ocr.
+
+        STOP conditions: 3 REFACTOR without APPROVED; stack trace detected in NotFound or Error rendered output; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.10"
+    title: Image retention cron (orphan storage cleanup)
+    primary:
+      - dotnet-expert
+    deps:
+      - "004.15"
+    batch: P4.B06
+    arch-review:
+      state: required
+      tier: opus
+      reason: scan strategy + grace-period table design + race-safety vs in-flight upload + advisory lock + per-tenant scoping + dry-run mode
+    security-tier: true
+    closes: new — storage cost runaway prevention; Q5 default = orphan cleanup only at MVP, full TTL deferred.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required: false-positive deletion of another tenant's data (multi-tenant isolation breach via wrong-prefix scan); deletion racing with in-flight upload (data loss); deletion racing with finalise (partial result loss); accidental scan reaching shared / system buckets; abuse via triggered cleanup. Mitigations: per-election prefix scope (no `/` / `*` wildcards); 7-day grace period via `pending_storage_deletions` table; advisory lock; cron-only triggering (no API endpoint); dry-run flag observable via structured logs; per-iteration cap of 1000 objects (avoid long-running tx).
+
+      Scope: daily `BackgroundService` (03:00 UTC) scans `IObjectStore` (post-004.15) for objects under election-prefixed paths. For each object: cross-reference `ballot_images.storage_key`. Orphans (no FK row) marked into `pending_storage_deletions(storage_key, election_id, marked_at)` (NEW migration). Items already in this table for > 7 days actually deleted in the next sweep. Re-listing the object before delete confirms it still exists (race-safe). Advisory lock prevents concurrent sweeps. Per-iteration cap: 1000 objects.
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Workers/
+        - apps/api/UNDI.Api/Models/
+        - apps/api/UNDI.Api/Program.cs
+        - supabase/migrations/
+      new-files:
+        - StorageCleanupWorker.cs
+        - PendingStorageDeletion.cs
+        - 00X_pending_storage_deletions.sql
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Sweep_OrphanObject_MarksForDeletion()
+              {
+                  await Store.PutAsync("election-1/ballots/orphan.jpg", new MemoryStream(new byte[1]));
+                  await Worker.RunOnceAsync();
+                  Db.PendingStorageDeletions.Should().ContainSingle(p => p.StorageKey == "election-1/ballots/orphan.jpg");
+              }
+
+              [Fact]
+              public async Task Sweep_ObjectWithFkRow_DoesNotMark()
+              {
+                  var ballot = await SeedBallotWithStorageAsync("election-1", "election-1/ballots/keep.jpg");
+                  await Worker.RunOnceAsync();
+                  Db.PendingStorageDeletions.Should().BeEmpty();
+              }
+
+              [Fact]
+              public async Task Sweep_ObjectMarkedOver7DaysAgo_ActuallyDeleted()
+              {
+                  await Store.PutAsync("election-1/ballots/old.jpg", new MemoryStream(new byte[1]));
+                  await Db.PendingStorageDeletions.AddAsync(new PendingStorageDeletion {
+                      StorageKey = "election-1/ballots/old.jpg",
+                      ElectionId = ElectionId,
+                      MarkedAt = DateTime.UtcNow.AddDays(-8),
+                  });
+                  await Db.SaveChangesAsync();
+                  await Worker.RunOnceAsync();
+                  (await Store.ExistsAsync("election-1/ballots/old.jpg")).Should().BeFalse();
+              }
+
+              [Fact]
+              public async Task Sweep_ConcurrentRuns_AdvisoryLockBlocksSecond()
+              {
+                  var t1 = Worker.RunOnceAsync();
+                  var t2 = Worker.RunOnceAsync();
+                  await Task.WhenAll(t1, t2);
+                  Worker.LockAcquisitionSuccesses.Should().Be(1);
+              }
+
+              [Fact]
+              public async Task Sweep_RaceCondition_ObjectUploadedDuringScan_NotMarked()
+              {
+                  using var pause = Worker.PauseAfterListing();
+                  var t = Worker.RunOnceAsync();
+                  await pause.WaitAsync();
+                  await Store.PutAsync("election-1/ballots/late.jpg", new MemoryStream(new byte[1]));
+                  await SeedBallotWithStorageAsync("election-1", "election-1/ballots/late.jpg");
+                  pause.Release();
+                  await t;
+                  Db.PendingStorageDeletions.Should().NotContain(p => p.StorageKey == "election-1/ballots/late.jpg");
+              }
+
+              [Fact]
+              public async Task Sweep_PerIterationCap_Honoured()
+              {
+                  for (int i = 0; i < 1500; i++)
+                      await Store.PutAsync($"election-1/ballots/orphan-{i}.jpg", new MemoryStream(new byte[1]));
+                  await Worker.RunOnceAsync();
+                  Db.PendingStorageDeletions.Count.Should().BeLessThanOrEqualTo(1000);
+              }
+      green:
+        meta-raw: new BackgroundService
+      review:
+        meta-raw: "`sonnet` - `code-reviewer`, `opus` - `security-reviewer`"
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session A — Cycle 004.10 (Image retention cron — orphan storage cleanup)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.10 orchestrator for UNDI. Daily `BackgroundService` that marks orphan R2 objects + deletes after 7-day grace via `pending_storage_deletions` table. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW → SECURITY-REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.10` on `cycle/004.10`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required.
+
+        Parallel-safe with 004.11 at WORKTREE level. `apps/api/UNDI.Api/Program.cs` will conflict with 004.11 at merge time — see §Merge protocol.
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*` (esp. §Security tier).
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `docs/cycles/004.15.md` — `IObjectStore` interface contract.
+        6. `apps/api/UNDI.Api/Storage/IObjectStore.cs`.
+        7. `apps/api/UNDI.Api/Program.cs` — `AddHostedService` registration point.
+        8. `supabase/migrations/` — pick next migration number.
+        9. `apps/api/UNDI.Api/Models/BallotImage.cs` — confirm `storage_key` column.
+
+        Architecture review: **REQUIRED (opus)** — scan strategy + grace-period table design + race-safety vs in-flight upload + advisory lock + per-tenant scoping + dry-run mode. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 500 words. Lock:
+
+        - Schedule — daily 03:00 UTC.
+        - Grace — 7 days in `pending_storage_deletions(storage_key, election_id, marked_at)`. Items > 7 days old deleted on next sweep.
+        - Race-safe — re-check object existence + FK row absence immediately before delete (closes upload-during-scan race).
+        - Advisory lock — pg advisory lock keyed `'storage_cleanup'`; non-blocking; second invocation skips.
+        - Scope — per-election prefix only; no `*` / `/` wildcard scans.
+        - Per-iteration cap — 1000 objects.
+        - Dry-run flag — env-var; logs would-be-deletions without acting.
+
+        Threat model (write into cycle notes §"Threat model"):
+
+        - Attacker can: trigger false-positive deletion via prefix collision; race upload with scan window; abuse via repeated triggering.
+        - Mitigations: per-election prefix scope; 7-day grace; race re-check pre-delete; cron-only (no API endpoint); per-iteration cap; advisory lock.
+        - Residual: 7-day delay between orphan creation and deletion (acceptable cost trade-off).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.10).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Workers/StorageCleanupWorker.cs apps/api/UNDI.Api/Models/PendingStorageDeletion.cs
+        grep -n "AddHostedService<StorageCleanupWorker>" apps/api/UNDI.Api/Program.cs
+        ls supabase/migrations/ | tail -3
+        grep -n "pg_try_advisory_lock\|advisory_lock" apps/api/UNDI.Api/Workers/
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline + 6 new tests (orphan marked, FK-row not marked, > 7d actually deleted, advisory lock single-success, race-condition not marked, per-iter cap honoured).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 004.10 — image retention
+        ```
+
+        Stage: `apps/api/UNDI.Api/Workers/StorageCleanupWorker.cs`, `apps/api/UNDI.Api/Models/PendingStorageDeletion.cs`, `apps/api/UNDI.Api/Program.cs` (extend — `AddHostedService<StorageCleanupWorker>`), `apps/api/UNDI.Api.Tests/Workers/StorageCleanupWorkerTests.cs`, `supabase/migrations/00X_pending_storage_deletions.sql`, `docs/plan-004.yaml`, `docs/cycles/004.10.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.10 commit hash`.
+
+        Out of bounds: no API endpoint trigger (cron-only); no full TTL after finalise (Q5 defer); no cross-tenant scans; no IObjectStore interface changes (004.15 owns); no audit_events schema changes (use existing).
+
+        STOP conditions: architect NO-GO; either reviewer NEEDS FIX after 3 REFACTOR; race-condition test asserts a false-positive deletion; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts with agent IDs per pass, gate count, two commit hashes, deviations, residual risks.
+      after: ---
+  - id: "004.11"
+    title: Stale-job sweeper cron
+    primary:
+      - dotnet-expert
+    deps: []
+    batch: P4.B06
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: timeout policy + race-with-active-jobs detection + advisory lock + Sentry alert on Failed transitions
+    security-tier: false
+    closes: new — dashboard pollution from stuck Counting jobs (Q6 default = 24h hard).
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: daily `BackgroundService` (03:30 UTC, after 004.10) scans `elections` rows where `counting_status = 'Counting'` AND `updated_at < now - 24h`. For each candidate: check most recent `ballot_images.updated_at` for that election; if any row updated in the last 1h → skip (job still active). Else: transition `counting_status = 'Failed'`, set `failed_reason = 'stale_timeout'`, insert audit log entry, emit Sentry warning event. Advisory lock prevents concurrent sweeps. Timeout configurable via `STALE_JOB_TIMEOUT_SECONDS` env (default 86400)."
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Workers/
+        - apps/api/UNDI.Api/Program.cs
+      new-files:
+        - StaleJobSweeperWorker.cs
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Sweep_Counting25hWithNoRecentBallot_MarksFailed()
+              {
+                  var election = await SeedElectionAsync(status: "Counting", updatedAt: DateTime.UtcNow.AddHours(-25));
+                  await SeedBallotAsync(election.Id, updatedAt: DateTime.UtcNow.AddHours(-25));
+                  await Worker.RunOnceAsync();
+                  var refreshed = await Db.Elections.FindAsync(election.Id);
+                  refreshed!.CountingStatus.Should().Be("Failed");
+                  refreshed.FailedReason.Should().Be("stale_timeout");
+              }
+
+              [Fact]
+              public async Task Sweep_Counting25hWithBallotUpdatedInLastHour_DoesNotMark()
+              {
+                  var election = await SeedElectionAsync(status: "Counting", updatedAt: DateTime.UtcNow.AddHours(-25));
+                  await SeedBallotAsync(election.Id, updatedAt: DateTime.UtcNow.AddMinutes(-30));
+                  await Worker.RunOnceAsync();
+                  var refreshed = await Db.Elections.FindAsync(election.Id);
+                  refreshed!.CountingStatus.Should().Be("Counting");
+              }
+
+              [Fact]
+              public async Task Sweep_FailedTransition_EmitsAuditLogEntry()
+              {
+                  var election = await SeedElectionAsync(status: "Counting", updatedAt: DateTime.UtcNow.AddHours(-25));
+                  await Worker.RunOnceAsync();
+                  Db.AuditEvents.Should().ContainSingle(e =>
+                      e.ElectionId == election.Id && e.EventType == "stale_timeout");
+              }
+
+              [Fact]
+              public async Task Sweep_DoneElection_NotTouched()
+              {
+                  var election = await SeedElectionAsync(status: "Done", updatedAt: DateTime.UtcNow.AddHours(-25));
+                  await Worker.RunOnceAsync();
+                  var refreshed = await Db.Elections.FindAsync(election.Id);
+                  refreshed!.CountingStatus.Should().Be("Done");
+              }
+
+              [Fact]
+              public async Task Sweep_ConfigurableTimeoutHonoured()
+              {
+                  Environment.SetEnvironmentVariable("STALE_JOB_TIMEOUT_SECONDS", "3600");
+                  var election = await SeedElectionAsync(status: "Counting", updatedAt: DateTime.UtcNow.AddHours(-2));
+                  await Worker.RunOnceAsync();
+                  var refreshed = await Db.Elections.FindAsync(election.Id);
+                  refreshed!.CountingStatus.Should().Be("Failed");
+              }
+      green:
+        meta-raw: new BackgroundService
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session B — Cycle 004.11 (Stale-job sweeper cron)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.11 orchestrator for UNDI. Daily `BackgroundService` marks `Counting > 24h` elections as `Failed` (with active-ballot check). Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.11` on `cycle/004.11`. STOP if not.
+
+        Parallel-safe with 004.10 at WORKTREE level. `apps/api/UNDI.Api/Program.cs` conflict EXPECTED at merge — see §Merge protocol. Both edits are additive `AddHostedService<>` lines; include both at merge.
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/api/UNDI.Api/Models/Election.cs` (or current) — confirm `counting_status` + `updated_at` columns; add `failed_reason` if absent (migration in scope).
+        6. `apps/api/UNDI.Api/Models/BallotImage.cs` — `updated_at` access for active-job detection.
+        7. `apps/api/UNDI.Api/Program.cs` — registration point (will conflict with 004.10 at merge).
+        8. Plan-001 audit-events schema — `audit_events` table.
+
+        Architecture review: **REQUIRED (sonnet)** — timeout policy + race-with-active-jobs detection + advisory lock + Sentry alert on Failed transitions. Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words. Lock:
+
+        - Schedule — daily 03:30 UTC (after 004.10).
+        - Timeout — 24h hard MVP; env `STALE_JOB_TIMEOUT_SECONDS` (default 86400) overrides.
+        - Active-job detection — for each candidate Counting-stale election, check most recent `ballot_images.updated_at`; if any row < 1h old → skip.
+        - Advisory lock — pg advisory lock keyed `'stale_job_sweeper'`.
+        - Failed transition — set `counting_status='Failed'`, `failed_reason='stale_timeout'`, insert audit log entry, emit Sentry warning event.
+        - Optimistic update — `WHERE updated_at < ... AND counting_status = 'Counting'`.
+        - New column — `failed_reason text null` (additive migration).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.11).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Workers/StaleJobSweeperWorker.cs
+        grep -n "AddHostedService<StaleJobSweeperWorker>" apps/api/UNDI.Api/Program.cs
+        ls supabase/migrations/ | tail -3
+        grep -n "stale_timeout\|failed_reason" apps/api/UNDI.Api/Workers/ apps/api/UNDI.Api/Models/
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline + 5 new tests (stale marked, active not marked, audit log entry, Done not touched, env-configurable timeout).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 004.11 — stale sweeper
+        ```
+
+        Stage: `apps/api/UNDI.Api/Workers/StaleJobSweeperWorker.cs`, `apps/api/UNDI.Api/Program.cs` (extend — additive line; resolve Program.cs conflict at merge time per §Merge protocol), `apps/api/UNDI.Api/Models/Election.cs` (extend — add `failed_reason` field if absent), `supabase/migrations/00X_election_failed_reason.sql` (if column missing), `apps/api/UNDI.Api.Tests/Workers/StaleJobSweeperWorkerTests.cs`, `.env.example` (extend — STALE_JOB_TIMEOUT_SECONDS), `docs/plan-004.yaml`, `docs/cycles/004.11.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.11 commit hash`.
+
+        Out of bounds: no per-user configurable timeout (Q6 defer); no cancel of in-flight OCR; no email notification (audit log + Sentry only); no API trigger (cron-only).
+
+        STOP conditions: architect NO-GO; active-job race test asserts false-positive Fail; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, gate count, two commit hashes, Program.cs merge resolution noted, deviations.
+      after: ---
+  - id: "004.12"
+    title: Toast notification consistency layer
+    primary:
+      - react-expert
+    deps:
+      - "004.2"
+    batch: P4.B04
+    arch-review:
+      state: none
+      reason: shadcn-canonical `sonner` integration; well-trodden pattern.
+    security-tier: false
+    closes: ad-hoc toast / inline-banner / native dialog patterns scattered across plan-003 cycles.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: install `sonner` via shadcn CLI (`pnpm dlx shadcn@latest add sonner`); mount `<Toaster />` in `app/layout.tsx`; export `toast` helper from `lib/toast.ts` with project defaults (top-right desktop / centred mobile; 3s success, 6s error, dismissible). Sweep plan-003 cycle code: replace ad-hoc `alert()`, inline banner state, and native `<dialog>` toast equivalents with the shared `toast.success` / `toast.error` / `toast.info`. Affected screens (sweep list): 003.4 (candidate add / edit / delete), 003.5 (upload result), 003.8 (auth feedback), 003.12 (bulk upload status), 003.13 (resume URL copied), 003.15 (cell reassign success), 003.16 (finalise confirm), 003.21 (telegram binding)."
+    file-ownership:
+      dirs:
+        - apps/web/components/ui/
+        - apps/web/lib/
+        - apps/web/app/layout.tsx
+      new-files:
+        - sonner.tsx (shadcn add)
+        - toast.ts
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('toast.success renders toast with success styling', async () => {
+                render(<Toaster />);
+                toast.success('Saved');
+                expect(await screen.findByText('Saved')).toBeInTheDocument();
+                expect(screen.getByRole('status').className).toMatch(/success/);
+              });
+
+              test('toast.error renders error toast with longer duration', async () => {
+                render(<Toaster />);
+                toast.error('Failed to upload');
+                expect(await screen.findByText('Failed to upload')).toBeInTheDocument();
+              });
+
+              test('multiple toasts stack visually', async () => {
+                render(<Toaster />);
+                toast.success('First');
+                toast.success('Second');
+                expect(screen.getAllByRole('status')).toHaveLength(2);
+              });
+
+              test('candidate add success uses shared toast (regression: was inline)', async () => {
+                render(<CandidatesStep />);
+                await userEvent.type(screen.getByLabelText(/name/i), 'Alice');
+                await userEvent.click(screen.getByRole('button', { name: /add/i }));
+                expect(await screen.findByRole('status')).toHaveTextContent(/added/i);
+              });
+
+              test('toast.error duration is at least 5000ms', async () => {
+                render(<Toaster />);
+                const id = toast.error('Boom');
+                await new Promise((r) => setTimeout(r, 4900));
+                expect(screen.queryByText('Boom')).toBeInTheDocument();
+              });
+      green:
+        meta-raw: shadcn add
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session C — Cycle 004.12 (Toast notification consistency layer)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.12 orchestrator for UNDI. Install `sonner` via shadcn; mount Toaster in layout; sweep 8 plan-003 files to replace ad-hoc toasts. Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.12` on `cycle/004.12`. STOP if not.
+
+        Parallel-safe with 004.7 + 004.9 + 004.13 (disjoint files; 004.12 extends `layout.tsx` which was last touched by 004.2 — already merged).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/web/app/layout.tsx` — Toaster mount target.
+        6. Sweep target files: `apps/web/components/wizard/CandidatesStep.tsx` (003.4), `apps/web/components/wizard/DocUploadModal.tsx` (003.5), `apps/web/components/auth/RegisterModal.tsx` + `LoginModal.tsx` (003.8), `apps/web/components/upload/BulkUploadProgress.tsx` (003.12), `apps/web/components/counting/CountingProgress.tsx` (003.13), `apps/web/app/elections/[id]/review/page.tsx` (003.15), `apps/web/app/elections/[id]/dashboard/page.tsx` (003.16), `apps/web/components/auth/TelegramBindModal.tsx` (003.21).
+        7. shadcn docs for `sonner` integration.
+
+        Architecture review: **none** — shadcn-canonical integration. Document skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.12).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/components/ui/sonner.tsx apps/web/lib/toast.ts
+        grep -n "Toaster" apps/web/app/layout.tsx
+        grep -rn "alert(\|setBannerMessage\|setErrorBanner" apps/web/components/wizard/ apps/web/components/auth/ apps/web/components/upload/ apps/web/components/counting/ apps/web/app/elections/
+        grep -rn "from '@/lib/toast'\|toast.success\|toast.error" apps/web/
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 5 new tests (success styling, error duration, stacking, candidate-add regression, error duration ≥ 5000ms).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.12 — toast layer
+        ```
+
+        Stage: `apps/web/components/ui/sonner.tsx`, `apps/web/lib/toast.ts`, `apps/web/app/layout.tsx` (extend — Toaster mount), 8 sweep target files (extend — replace ad-hoc patterns with shared helper), `apps/web/__tests__/toast.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.12.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.12 commit hash`.
+
+        Out of bounds: no new toast primitive (shadcn `sonner` only); no API / OCR; no behavioural changes beyond the toast surface; no copy rewrites beyond what the migration requires.
+
+        STOP conditions: 3 REFACTOR without APPROVED; any sweep target file shows BOTH new and old toast pattern (incomplete migration); cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, sweep target count migrated, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.13"
+    title: Empty-state polish
+    primary:
+      - react-expert
+    deps:
+      - "004.4"
+    batch: P4.B04
+    arch-review:
+      state: none
+      reason: UI polish using a shared `<EmptyState>` primitive.
+    security-tier: false
+    closes: dev-grade empty states across main screens.
+    status: idle
+    shipped: null
+    notes: —
+    scope: 'Scope: shared `<EmptyState>` component (icon + title + body + optional CTA). Apply to: jobs dashboard (003.20 — "No counts yet, start your first one"), review queue (003.15 — "All good, nothing to review" when filter empty), categories step (003.7 — "Add your first category"), candidates step (003.4 — already has CTA, polish illustration), capture loop (003.19 — "No ballots captured in this session yet"). SVG illustrations inline or under `apps/web/components/illustrations/`.'
+    file-ownership:
+      dirs:
+        - apps/web/components/
+        - apps/web/components/illustrations/
+      new-files:
+        - EmptyState.tsx
+        - illustration SVGs
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('jobs dashboard empty state renders friendly copy + CTA', () => {
+                render(<JobsDashboard initialJobs={[]} />);
+                expect(screen.getByText(/no counts yet/i)).toBeInTheDocument();
+                expect(screen.getByRole('link', { name: /start your first/i })).toHaveAttribute('href', '/setup/mode');
+              });
+
+              test('review screen with no flagged renders all-good empty state', () => {
+                render(<ReviewScreen filter="needs-attention" votes={[]} />);
+                expect(screen.getByText(/all good/i)).toBeInTheDocument();
+              });
+
+              test('EmptyState primitive accepts custom icon + cta', () => {
+                render(<EmptyState icon={<TestIcon data-testid="ic" />} title="t" body="b" cta={<a href="/x">Go</a>} />);
+                expect(screen.getByTestId('ic')).toBeInTheDocument();
+                expect(screen.getByText('t')).toBeInTheDocument();
+                expect(screen.getByRole('link', { name: 'Go' })).toBeInTheDocument();
+              });
+
+              test('candidates step empty state has illustration', () => {
+                render(<CandidatesStep candidates={[]} />);
+                expect(screen.getByRole('img', { name: /no candidates/i })).toBeInTheDocument();
+              });
+      green:
+        meta-raw: shared primitive
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session D — Cycle 004.13 (Empty-state polish)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.13 orchestrator for UNDI. Shared `<EmptyState>` primitive + per-screen wiring. Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.13` on `cycle/004.13`. STOP if not.
+
+        Parallel-safe with 004.7 + 004.9 + 004.12 (disjoint files; 004.13 extends per-screen content under 003.20 / 003.15 / 003.7 / 003.4 / 003.19 — none of which are 004.12 sweep targets that would conflict).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/web/app/elections/page.tsx` (003.20 — jobs dashboard).
+        6. `apps/web/app/elections/[id]/review/page.tsx` (003.15 — review).
+        7. `apps/web/components/wizard/CategoriesStep.tsx` (003.7).
+        8. `apps/web/components/wizard/CandidatesStep.tsx` (003.4).
+        9. `apps/web/components/capture/CaptureLoop.tsx` (003.19).
+
+        Architecture review: **none** — UI polish using a shared primitive. Document skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.13).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/components/EmptyState.tsx apps/web/components/illustrations/
+        grep -rn "EmptyState\b" apps/web/app/ apps/web/components/
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 4 new tests (jobs empty, review all-good, primitive flexibility, illustration alt text).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.13 — empty states
+        ```
+
+        Stage: `apps/web/components/EmptyState.tsx`, `apps/web/components/illustrations/*.svg` (or inline), 5 per-screen file extensions, `apps/web/__tests__/empty-state.test.tsx`, `docs/plan-004.yaml`, `docs/cycles/004.13.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.13 commit hash`.
+
+        Out of bounds: no copy rewrites beyond empty-state; no behavioural changes; no api / ocr; no toast or skeleton work.
+
+        STOP conditions: 3 REFACTOR without APPROVED; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.14"
+    title: Open Graph + Twitter card meta
+    primary:
+      - react-expert
+    deps:
+      - "004.5"
+      - "004.6"
+    batch: P4.B05
+    arch-review:
+      state: none
+      reason: static asset + Next.js metadata API.
+    security-tier: false
+    closes: social-share preview gap on landing + share page + demo.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: extend Next.js `metadata` exports on `/` (landing), `/share/[token]` (public results from 004.5), and `/demo` (from 004.6) with OG + Twitter card meta. Static OG images (1200×630 PNG) committed under `apps/web/public/og/`. Per-election dynamic OG image deferred (plan-007). Tags emitted: `og:title`, `og:description`, `og:image`, `og:url`, `og:type`, `og:site_name`, `twitter:card=summary_large_image`, `twitter:title`, `twitter:description`, `twitter:image`. Absolute URLs constructed from `NEXT_PUBLIC_SITE_URL` env var."
+    file-ownership:
+      dirs:
+        - apps/web/app/page.tsx
+        - apps/web/app/share/[token]/page.tsx
+        - apps/web/app/demo/page.tsx
+        - apps/web/lib/
+        - apps/web/public/og/
+      new-files:
+        - metadata.ts
+        - 3 × OG PNG
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('landing page metadata includes OG image absolute URL', () => {
+                const metadata = generateLandingMetadata();
+                expect(metadata.openGraph?.images).toEqual([
+                  expect.objectContaining({ url: expect.stringMatching(/og\/landing\.png$/) }),
+                ]);
+              });
+
+              test('share page metadata uses summary_large_image card', () => {
+                const metadata = generateShareMetadata({ title: 'Election X' });
+                expect(metadata.twitter?.card).toBe('summary_large_image');
+              });
+
+              test('share page metadata includes election title in og:title', () => {
+                const metadata = generateShareMetadata({ title: 'Election X' });
+                expect(metadata.openGraph?.title).toContain('Election X');
+              });
+
+              test('OG image URL is absolute including https scheme', () => {
+                const metadata = generateLandingMetadata();
+                const url = (metadata.openGraph?.images as any[])[0].url;
+                expect(url).toMatch(/^https:\/\//);
+              });
+
+              test('share page metadata for deleted election returns generic title (no PII leak)', () => {
+                const metadata = generateShareMetadata({ title: undefined });
+                expect(metadata.openGraph?.title).not.toContain('undefined');
+                expect(metadata.openGraph?.title).toMatch(/election results/i);
+              });
+      green:
+        meta-raw: landing `metadata` export
+      review:
+        model: sonnet
+        agent: code-reviewer
+      refactor:
+        model: sonnet
+        agent: react-expert
+    session:
+      title: Session B — Cycle 004.14 (Open Graph + Twitter card meta)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.14 orchestrator for UNDI. OG + Twitter card meta on landing / share / demo. Static OG images. Fresh context. Worktree-isolated. Run RED → GREEN → REVIEW → REFACTOR → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `.worktrees/ballot-counter-004.14` on `cycle/004.14`. STOP if not.
+
+        Parallel-safe with 004.8 (disjoint files; 004.14 owns `metadata.ts` + OG assets + page metadata edits).
+
+        Commit authorization given. Reviewer separation mandatory.
+
+        Mandatory reads:
+
+        1. Monorepo + project CLAUDE.md.
+        2. `.claude/rules/*`.
+        3. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        4. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        5. `apps/web/app/page.tsx` (landing — 004.6 already added a Try-demo CTA).
+        6. `apps/web/app/share/[token]/page.tsx` (post-004.5).
+        7. `apps/web/app/demo/page.tsx` (post-004.6).
+        8. `.env.example` — confirm `NEXT_PUBLIC_SITE_URL` present (or add).
+
+        Architecture review: **none** — static asset + Next.js metadata API. Document skip in cycle notes §"Architect skip rationale".
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.14).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/public/og/
+        ls apps/web/lib/metadata.ts
+        grep -n "openGraph\|twitter\b" apps/web/app/page.tsx apps/web/app/share/ apps/web/app/demo/
+        file apps/web/public/og/landing.png apps/web/public/og/share-default.png apps/web/public/og/demo.png  # confirm PNG
+        ```
+
+        Gate: pre-cycle `npm test` baseline + 5 new tests (landing OG, share twitter card, share title in og:title, OG URL absolute https, share for deleted election no PII leak).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 004.14 — og meta
+        ```
+
+        Stage: `apps/web/app/page.tsx` (extend metadata), `apps/web/app/share/[token]/page.tsx` (extend generateMetadata), `apps/web/app/demo/page.tsx` (extend metadata), `apps/web/lib/metadata.ts`, `apps/web/public/og/landing.png`, `apps/web/public/og/share-default.png`, `apps/web/public/og/demo.png`, `apps/web/__tests__/metadata.test.tsx`, `.env.example` (extend if needed), `docs/plan-004.yaml`, `docs/cycles/004.14.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.14 commit hash`.
+
+        Out of bounds: no per-election dynamic OG image (Vercel-style edge render — deferred); no API / OCR changes; no auth changes.
+
+        STOP conditions: 3 REFACTOR without APPROVED; OG image dimensions ≠ 1200×630; any OG image > 250KB; absolute URLs not produced from env var; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, OG image weights, gate count, two commit hashes, deviations.
+      after: ---
+  - id: "004.15"
+    title: Cloudflare R2 storage migration + abstraction
+    primary:
+      - dotnet-expert (cross-cuts python ocr
+      - react upload paths)
+    deps: []
+    batch: P4.B01
+    arch-review:
+      state: required
+      tier: opus
+      reason: interface shape + presigned URL TTLs + bucket layout per-env + migration cutover sequence + Python OCR read path + IAM scope + rollback plan
+    security-tier: true
+    closes: new — Supabase Storage 1GB free-tier cap + 5GB/mo egress cliff.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required: presigned URL leak (browser history / Sentry breadcrumbs / referrer); cross-tenant key access (IAM scope too broad); credential leak via env exposure or log line; public bucket misconfig leaking private elections; egress attack via leaked URL re-use; migration script touching wrong bucket. Mitigations: short PUT TTL (5 min); short GET TTL (1 hour for private, 7 days for share-scoped); per-env IAM credentials (no cross-env access — `undi-prod` vs `undi-dev`); no public bucket — always presigned; R2 credentials env-only never logged (Serilog destructuring policy); migration script dry-run mode + explicit target-bucket arg.
+
+      Scope: introduce `IObjectStore` interface in `apps/api/UNDI.Api/Storage/`. Implement `R2ObjectStore` via `AWSSDK.S3` configured against R2's S3-compatible endpoint. Two buckets: `undi-prod` + `undi-dev` (per-env). Authenticated API endpoints mint presigned URLs:
+
+      - `POST /api/ballots/upload-url` (authed, owner-checked) → `{ uploadUrl, storageKey, idempotencyKey, expiresIn: 300 }`
+      - `GET /api/ballots/{id}/image-url` (authed, owner-checked) → `{ imageUrl, expiresIn: 3600 }`
+
+      Web upload paths (003.12 bulk + 003.18 + 003.22 capture) updated: fetch upload URL → PUT directly to R2 → POST `/api/ballots/{id}` to register the row. Python OCR pulls ballot images via presigned GET URL passed in the OCR job payload from .NET. One-shot migration script `scripts/migrate-supabase-to-r2.py` reads `ballot_images.storage_key`, downloads from Supabase Storage, uploads to R2 (preserves keys 1:1), verifies object presence, updates `storage_key` if path schema diverges. Supabase Storage bucket retired post-cutover verification (commit-bundled with this cycle).
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Storage/
+        - apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs
+        - apps/api/UNDI.Api/Program.cs
+        - apps/web/components/upload/BulkUploadProgress.tsx
+        - apps/web/components/capture/CapturePipeline.tsx
+        - services/ocr/main.py
+        - scripts/
+        - infra/docker-compose.yml
+        - .env.example
+      new-files:
+        - IObjectStore.cs
+        - R2ObjectStore.cs
+        - migrate-supabase-to-r2.py
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task ObjectStore_PutObject_ObjectAvailableViaGet()
+              {
+                  var key = $"test/{Guid.NewGuid()}.jpg";
+                  await Store.PutAsync(key, new MemoryStream(new byte[] { 0xff, 0xd8, 0xff }));
+                  var stream = await Store.GetAsync(key);
+                  stream.Should().NotBeNull();
+              }
+
+              [Fact]
+              public async Task GetSignedUploadUrl_ReturnsValidShortLivedPutUrl()
+              {
+                  var (url, key) = await Store.GetSignedUploadUrlAsync(prefix: "election-1/ballots");
+                  url.Should().Contain("X-Amz-Expires=300"); // 5 min
+                  using var http = new HttpClient();
+                  var content = new ByteArrayContent(new byte[] { 0xff });
+                  var putResp = await http.PutAsync(url, content);
+                  putResp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  (await Store.ExistsAsync(key)).Should().BeTrue();
+              }
+
+              [Fact]
+              public async Task GetSignedDownloadUrl_ReturnsValidShortLivedGetUrl()
+              {
+                  var key = $"test/{Guid.NewGuid()}.jpg";
+                  await Store.PutAsync(key, new MemoryStream(new byte[] { 0xff }));
+                  var url = await Store.GetSignedDownloadUrlAsync(key, TimeSpan.FromHours(1));
+                  using var http = new HttpClient();
+                  var getResp = await http.GetAsync(url);
+                  getResp.StatusCode.Should().Be(HttpStatusCode.OK);
+              }
+
+              [Fact]
+              public async Task BallotUploadUrl_NonOwnerCaller_Returns403()
+              {
+                  var electionA = await SeedElectionAsync(ownerId: UserAId);
+                  var resp = await UserBAuthedClient.PostAsJsonAsync("/api/ballots/upload-url",
+                      new UploadUrlRequest { ElectionId = electionA.Id });
+                  resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+              }
+
+              [Fact]
+              public async Task BallotImageUrl_NonOwnerCaller_Returns403()
+              {
+                  var ballot = await SeedBallotAsync(ownerId: UserAId);
+                  var resp = await UserBAuthedClient.GetAsync($"/api/ballots/{ballot.Id}/image-url");
+                  resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+              }
+
+              [Fact]
+              public async Task PresignedUrl_NotPresentInServerLogs()
+              {
+                  using var log = TestLogCapture.Start();
+                  var (url, _) = await Store.GetSignedUploadUrlAsync(prefix: "test");
+                  log.Lines.Should().NotContain(line => line.Contains(url));
+              }
+
+              [Fact]
+              public async Task R2Credential_NotPresentInServerLogs()
+              {
+                  using var log = TestLogCapture.Start();
+                  await Store.PutAsync($"test/{Guid.NewGuid()}.jpg", new MemoryStream(new byte[1]));
+                  log.Lines.Should().NotContain(line => line.Contains(Environment.GetEnvironmentVariable("R2_SECRET")!));
+              }
+          - lang: python
+            src: |-
+              def test_ocr_reads_ballot_via_presigned_url(integration_client, r2_object):
+                  presigned = mint_presigned_get(r2_object.key, ttl_seconds=3600)
+                  resp = ocr_pipeline.fetch_image(presigned)
+                  assert resp.content_length > 0
+
+              def test_migration_dry_run_does_not_delete_supabase_originals(supabase_object, dry_run_flag):
+                  result = migrate_supabase_to_r2.run(target="undi-dev", dry_run=True)
+                  assert result.uploads_planned > 0
+                  assert result.supabase_deletions == 0
+      green:
+        meta-raw: interface
+      review:
+        meta-raw: "`sonnet` - `code-reviewer`, `opus` - `security-reviewer`"
+      refactor:
+        model: sonnet
+        agent: dotnet-expert
+    session:
+      title: Session A — Cycle 004.15 (R2 storage migration + abstraction)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 004.15 orchestrator for UNDI. R2 storage migration: define `IObjectStore`, implement `R2ObjectStore` via `AWSSDK.S3`, mint presigned URLs from new endpoints, migrate Supabase Storage → R2 (full cutover), update web upload paths + Python OCR read path. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → SECURITY-REVIEW (fresh `security-reviewer` via `Agent`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** `git worktree list` must show cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-004.15` on branch `cycle/004.15`. STOP if not.
+
+        **SECURITY TIER** — `code-reviewer` AND `security-reviewer` BOTH must APPROVE. Threat model required.
+
+        Parallel-safe with 004.6 (disjoint files). Note: this is the **foundation** cycle for plan-004 — many later cycles reference R2 hosts in CSP / health checks / cleanup. Ship first.
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier).
+        4. `docs/plan-004.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-004.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/archive/plan-001/cycles/2.5.md` + `docs/cycles/002.5.md` — current Supabase Storage bucket policy + path conventions.
+        7. `docs/cycles/003.12.md` (bulk upload contract — idempotency key) + `docs/cycles/003.18.md` + `docs/cycles/003.22.md` (capture pipeline + retry).
+        8. `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` — existing upload + recount endpoints; new presigned URL endpoints join this file.
+        9. `apps/api/UNDI.Api/Program.cs` — register `IObjectStore` DI.
+        10. `apps/web/components/upload/BulkUploadProgress.tsx` + `apps/web/components/capture/CapturePipeline.tsx` — upload paths to migrate.
+        11. `services/ocr/main.py` — OCR image fetch path.
+        12. `infra/docker-compose.yml` — current Supabase Storage env wiring.
+
+        Architecture review: **REQUIRED (opus)** — `IObjectStore` interface shape + presigned URL TTLs + per-env bucket layout + migration cutover sequence + Python OCR read path + IAM scope + rollback plan. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
+
+        - Interface — `IObjectStore.PutAsync(key, stream)`, `GetAsync(key)`, `DeleteAsync(key)`, `ExistsAsync(key)`, `GetSignedUploadUrlAsync(prefix, ttl=5min)`, `GetSignedDownloadUrlAsync(key, ttl=1h or 7d)`, `ListAsync(prefix, paginationToken)`.
+        - Presigned TTLs — 5 min PUT (upload), 1 hour GET (private read), 7 days GET (share-scoped — 004.5 reuses via this same API).
+        - Bucket layout — per-env (`undi-prod` + `undi-dev`). IAM credential scoped to single bucket; no list-all-buckets.
+        - Cutover sequence — (a) `IObjectStore` + R2 impl + presigned endpoints SHIP; (b) one-shot migration script copies Supabase → R2 (dry-run first); (c) web + OCR switched to R2 read/write paths; (d) Supabase Storage decommissioned in same commit.
+        - Rollback — keep migration script reverse mode (R2 → Supabase) until 30-day soak.
+        - Python OCR — receives presigned GET URL in job payload (minted by .NET API); no direct R2 SDK in Python.
+        - Q9 full migration; Q10 .NET signing; Q11 per-env; Q12 always-presigned; Q13 defer transforms.
+        - App-layer owner check on upload-url / image-url endpoints (NOT only IAM prefix scope — defense-in-depth).
+
+        Threat model (write into cycle notes §"Threat model"):
+
+        - Attacker can: leak presigned URL via referrer / Sentry / browser history; attempt cross-tenant key access by guessing keys; abuse upload-url to flood R2; replay leaked URL until expiry.
+        - Mitigations: short TTLs (≤ 5 min PUT, ≤ 1 h private GET); app-layer owner check before minting; rate-limit upload-url endpoint (reuse 003.9 middleware); presigned URLs never logged (Serilog destructuring policy); IAM scope per-env; Supabase Storage retired post-migration so no orphan bucket.
+        - Residual: leaked share-scope URL valid for 7 days unless revoked (per 004.5 plan).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-004.yaml` (cycle 004.15).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Storage/
+        cat apps/api/UNDI.Api/Storage/IObjectStore.cs
+        cat apps/api/UNDI.Api/Storage/R2ObjectStore.cs
+        grep -n "upload-url\|image-url" apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs
+        grep -n "IObjectStore" apps/api/UNDI.Api/Program.cs
+        grep -n "supabase.storage\|createSignedUrl" apps/web/ services/ocr/
+        ls scripts/migrate-supabase-to-r2.py
+        cat .env.example | grep -E "R2_|SUPABASE_STORAGE"
+        ls supabase/migrations/ | tail -3
+        ```
+
+        Gate: pre-cycle `dotnet test` + `npm test` + `pytest services/ocr/` baselines green. + 7 new .NET tests (Put/Get roundtrip, signed PUT TTL, signed GET TTL, cross-user 403 on upload-url, cross-user 403 on image-url, presigned URL not logged, R2 secret not logged) + 1 Python integration test (presigned GET fetch) + 1 migration dry-run test. Total: 9 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web,ocr): cycle 004.15 — R2 storage
+        ```
+
+        Stage: `apps/api/UNDI.Api/Storage/IObjectStore.cs`, `apps/api/UNDI.Api/Storage/R2ObjectStore.cs`, `apps/api/UNDI.Api/Storage/Serilog/SecretDestructuringPolicy.cs` (or similar logging filter), `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (extend), `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Storage/*Tests.cs`, `apps/web/components/upload/BulkUploadProgress.tsx` (extend), `apps/web/components/capture/CapturePipeline.tsx` (extend), `apps/web/lib/api.ts` (extend — upload-url + image-url client wrappers), `services/ocr/main.py` (extend), `services/ocr/tests/test_presigned_fetch.py`, `scripts/migrate-supabase-to-r2.py`, `scripts/tests/test_migrate_dry_run.py`, `infra/docker-compose.yml` (extend — remove Supabase Storage; nothing R2-specific to add since R2 is external), `.env.example` (extend), `docs/plan-004.yaml`, `docs/cycles/004.15.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 004.15 commit hash`.
+
+        Out of bounds: no new auth boundaries (reuse JWT principal); no public bucket (always presigned); no Cloudflare Images / Workers (Q13 defer); no rate-limit infra changes (003.9 still owns); no Supabase Auth changes; no UI for sharing (004.5 owns).
+
+        STOP conditions: architect NO-GO; R2 credentials missing from `.env`; migration dry-run reports < 100% object inventory match; either reviewer NEEDS FIX after 3 REFACTOR; presigned URL or secret leaked in test log capture; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict (1-line), both reviewer verdicts with agent IDs per pass, gate count (.NET / Python / migration), R2 bucket names confirmed (prod/dev), migration verification result (object count match), Supabase decommission step confirmed, two commit hashes, deviations, residual risks.
+      after: ---
+runbook:
+  h1: Parallel Batch Orchestration — plan-004 (P4.B01 → P4.B06)
+  intro: |-
+    Single canonical source for all plan-004 cycles (004.1 → 004.15). Each batch groups cycles that can run in parallel sessions. User pastes one prompt block per fresh `/clear` session, each inside its own git worktree.
+
+    > **Plan-004 starts only after plan-003 fully merged into `main`.** Plan-004 P4.B01 entry state = post plan-003 P3.B10 final state (`plan-003.yaml` shows every cycle `status: ok` ✅; commit log shows 22 plan-003 commits).
+
+    ---
+  how-to-use: Same as `plan-002.yaml` `runbook.how-to-use` — fresh worktree per session, paste BEGIN/END PROMPT block, wait for report, verify, merge, clean up. See that file for the canonical procedure.
+  common-contract: |-
+    Same as `plan-002.yaml` `runbook.common-contract` — reviewer separation, mandatory reads (path-anchored), architect gate, commit/hash-fill cadence, security-tier rules.
+
+    **Plan-004 additions:**
+
+    - **Progress tracker:** `docs/plan-004.yaml`. Each cycle's hash-fill commit updates this file's row.
+    - **Security-tier cycles:** 004.1, 004.5, 004.8, 004.10, 004.15. All five require `security-reviewer` second pass AFTER `code-reviewer` APPROVED. Threat model required in cycle notes §"Threat model".
+    - **`Program.cs` write-coordination:** seven cycles touch `apps/api/UNDI.Api/Program.cs` (004.1, 004.5, 004.7, 004.8, 004.10, 004.11, 004.15). The batch DAG below allows at most one Program.cs-touching cycle per batch — except P4.B06 (004.10 ‖ 004.11), where worktree merges require an explicit Program.cs textual merge step after both worktrees green. Treat that as part of the merge protocol, not as a cycle-level deviation.
+  worktree-convention: |-
+    Same as plan-002 + plan-003 docs; per cycle:
+
+    - Path: `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-004.<N>/`
+    - Branch: `cycle/004.<N>`
+
+    Setup + cleanup commands identical (swap `003.X` → `004.X`).
+  merge-protocol: |-
+    Same as plan-002 + plan-003 docs. Within a batch the file-ownership map guarantees no overlap, so merges should be fast-forward — except P4.B06 where Program.cs is touched by both cycles. For P4.B06: merge 004.10 first (CORE), then for 004.11 resolve the Program.cs hunk manually (both edits are typically `services.AddHostedService<X>();` lines — additive, conflict resolution = include both). Run `dotnet test` post-merge before pushing.
+
+    ---
+  batch-summary-note: |-
+    Critical path = 6 batches (004.15 → 004.1 → 004.5 → 004.7 → 004.8 → 004.10 = 6 cycles serial). Total = 15 cycles. ~60% wall-time saved.
+
+    ---
+  file-ownership-notes: |-
+    | Cycle | Primary directories | New top-level files |
+    |---|---|---|
+    | 004.1 | `apps/api/UNDI.Api/Telemetry/`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/` (root config + 3 sentry config files + instrumentation.ts), `services/ocr/` (init + filter), `.env.example` (extend) | `SentryConfig.cs`, `sentry.client.config.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts`, `instrumentation.ts`, `sentry_filter.py` |
+    | 004.2 | `apps/web/app/error.tsx` (new), `apps/web/components/`, `apps/web/app/layout.tsx` (extend) | `ErrorBoundary.tsx`, `OfflineBanner.tsx`, `app/error.tsx` |
+    | 004.3 | `apps/web/app/*/loading.tsx` (new per-route) | 6 × `loading.tsx`, optional `SkeletonRow.tsx` |
+    | 004.4 | `apps/web/app/elections/page.tsx` (extend), `apps/web/components/jobs/`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend) | `JobsFilter.tsx`, `JobsSearchInput.tsx` |
+    | 004.5 | `apps/api/UNDI.Api/Endpoints/`, `apps/api/UNDI.Api/Auth/`, `apps/api/UNDI.Api/Models/`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/app/share/[token]/`, `supabase/migrations/` | `ShareEndpoints.cs`, `ShareTokenService.cs`, `RevokedShareToken.cs`, `share/[token]/page.tsx`, `share/[token]/layout.tsx`, `00X_revoked_share_tokens.sql` |
+    | 004.6 | `apps/web/app/demo/`, `apps/web/lib/demo/`, `apps/web/components/demo/`, `apps/web/public/demo/`, `apps/web/app/page.tsx` (extend with Try-demo CTA) | `demo/page.tsx`, `fixtures.ts`, `DemoBanner.tsx`, 3 sample JPEGs |
+    | 004.7 | `apps/api/UNDI.Api/Endpoints/`, `apps/api/UNDI.Api/Program.cs` (extend), `services/ocr/main.py` (extend), `apps/web/app/healthz/` | `HealthEndpoints.cs`, `web/app/healthz/route.ts` |
+    | 004.8 | `infra/caddy/Caddyfile` (extend), `apps/web/middleware.ts` (new), `apps/web/lib/csp.ts`, `apps/api/UNDI.Api/Middleware/`, `apps/api/UNDI.Api/Program.cs` (extend) | `middleware.ts`, `csp.ts`, `SecurityHeadersMiddleware.cs` |
+    | 004.9 | `apps/web/app/not-found.tsx` (new), `apps/web/app/error.tsx` (extend 004.2's file), `apps/web/public/illustrations/` | `not-found.tsx`, SVGs |
+    | 004.10 | `apps/api/UNDI.Api/Workers/`, `apps/api/UNDI.Api/Models/`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/` | `StorageCleanupWorker.cs`, `PendingStorageDeletion.cs`, `00X_pending_storage_deletions.sql` |
+    | 004.11 | `apps/api/UNDI.Api/Workers/`, `apps/api/UNDI.Api/Program.cs` (extend) | `StaleJobSweeperWorker.cs` |
+    | 004.12 | `apps/web/components/ui/`, `apps/web/lib/`, `apps/web/app/layout.tsx` (extend), plus sweep edits in 8 plan-003 files | `sonner.tsx` (shadcn add), `toast.ts` |
+    | 004.13 | `apps/web/components/`, `apps/web/components/illustrations/`, plus per-screen wiring in 003.20 / 003.15 / 003.7 / 003.4 / 003.19 files | `EmptyState.tsx`, illustration SVGs |
+    | 004.14 | `apps/web/app/page.tsx` (extend), `apps/web/app/share/[token]/page.tsx` (extend post-004.5), `apps/web/app/demo/page.tsx` (extend post-004.6), `apps/web/lib/`, `apps/web/public/og/` | `metadata.ts`, 3 × OG PNG |
+    | 004.15 | `apps/api/UNDI.Api/Storage/`, `apps/api/UNDI.Api/Endpoints/BallotEndpoints.cs` (extend), `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/components/upload/BulkUploadProgress.tsx` (extend), `apps/web/components/capture/CapturePipeline.tsx` (extend post-003.18+003.22), `services/ocr/main.py` (extend), `scripts/`, `infra/docker-compose.yml` (extend), `.env.example` (extend) | `IObjectStore.cs`, `R2ObjectStore.cs`, `migrate-supabase-to-r2.py` |
+
+    **P4.B01 conflict check:** 004.15 owns `Storage/`, `BallotEndpoints.cs` (extend), `Program.cs` (extend, single line for DI registration), `infra/docker-compose.yml` (extend), upload paths in 003.12/18/22 files (extend); 004.6 owns `app/demo/`, `lib/demo/`, `components/demo/`, `public/demo/`, and a small CTA extension to `app/page.tsx`. Disjoint (Program.cs touched only by 004.15 in this batch).
+
+    **P4.B02 conflict check:** 004.1 owns `Telemetry/`, `Program.cs` (extend Sentry middleware registration), `web/sentry.*.config.ts`, `web/instrumentation.ts`, `web/next.config.ts` (wrap), `services/ocr/main.py` (extend init), `.env.example`; 004.2 owns `web/app/error.tsx`, `components/ErrorBoundary.tsx`, `components/OfflineBanner.tsx`, `web/app/layout.tsx` (extend, OfflineBanner mount); 004.4 owns `web/app/elections/page.tsx`, `web/components/jobs/`, `api/Endpoints/ElectionEndpoints.cs`. Disjoint (Program.cs touched only by 004.1 in this batch; layout.tsx touched only by 004.2 in this batch).
+
+    **P4.B03 conflict check:** 004.5 owns `api/Endpoints/ShareEndpoints.cs`, `api/Auth/ShareTokenService.cs`, `api/Models/RevokedShareToken.cs`, `Program.cs` (extend), `web/app/share/[token]/`, `supabase/migrations/`; 004.3 owns `web/app/*/loading.tsx` (NEW per-route loading files). Disjoint.
+
+    **P4.B04 conflict check:** 004.7 owns `api/Endpoints/HealthEndpoints.cs`, `Program.cs` (extend health endpoint registration), `services/ocr/main.py` (extend healthz/readyz), `web/app/healthz/`; 004.9 owns `web/app/not-found.tsx` (new) + extends `web/app/error.tsx` (FROM 004.2 — must merge before B04 starts); 004.12 owns `web/components/ui/sonner.tsx`, `web/lib/toast.ts`, `web/app/layout.tsx` (extend — Toaster mount; 004.2's layout edits already merged); 004.13 owns `web/components/EmptyState.tsx` + per-screen extensions (004.4's `elections/page.tsx` already merged; no conflict with 004.12's layout.tsx because layout vs page). Disjoint (Program.cs touched only by 004.7 in this batch).
+
+    **P4.B05 conflict check:** 004.8 owns `infra/caddy/Caddyfile`, `web/middleware.ts` (new), `web/lib/csp.ts`, `api/Middleware/SecurityHeadersMiddleware.cs`, `Program.cs` (extend); 004.14 owns `web/lib/metadata.ts`, `web/public/og/`, and extends `web/app/page.tsx` + `web/app/share/[token]/page.tsx` (post-004.5 merged) + `web/app/demo/page.tsx` (post-004.6 merged). Disjoint (Program.cs touched only by 004.8 in this batch).
+
+    **P4.B06 conflict check:** 004.10 owns `api/Workers/StorageCleanupWorker.cs`, `api/Models/PendingStorageDeletion.cs`, `supabase/migrations/`, `Program.cs` (extend `AddHostedService<StorageCleanupWorker>`); 004.11 owns `api/Workers/StaleJobSweeperWorker.cs`, `Program.cs` (extend `AddHostedService<StaleJobSweeperWorker>`). **Program.cs CONFLICT EXPECTED** — see §Merge protocol. Both edits additive (two adjacent service registrations); resolution = include both. Run `dotnet test` post-merge.
+
+    ---
+open-questions:
+  headers:
+    - "#"
+    - Status
+    - Question
+    - Default
+  rows:
+    - "#": Q1
+      Status: Open
+      Question: 004.1 source-map upload mechanism — build-time CLI (in deploy script) OR Vercel-style integration?
+      Default: CI hook in deploy script (we deploy via Hetzner SSH, not Vercel)
+    - "#": Q2
+      Status: Open
+      Question: 004.3 skeleton primitive — per-screen tailored OR single generic?
+      Default: per-screen tailored (mirrors final layout, less CLS)
+    - "#": Q3
+      Status: Open
+      Question: 004.5 share page indexable by search engines or `noindex`?
+      Default: "`noindex` default; opt-in `indexable: true` flag deferred"
+    - "#": Q4
+      Status: Open
+      Question: 004.8 CSP `script-src` allow-list — exact origins for Sentry / Turnstile / Supabase / R2?
+      Default: architect locks the host list at cycle start using env-specific values
+    - "#": Q5
+      Status: Open
+      Question: 004.10 retention — orphan cleanup only, OR full TTL after finalise?
+      Default: orphan cleanup only at MVP; TTL deferred until $$$ pressure
+    - "#": Q6
+      Status: Open
+      Question: 004.11 stale timeout — 24h hard / 72h / per-user configurable?
+      Default: 24h hard MVP; env-var override allowed
+    - "#": Q7
+      Status: Open
+      Question: 004.5 share token TTL — 7 days / 30 days / forever-until-revoke?
+      Default: 7 days default; per-share override deferred
+    - "#": Q8
+      Status: Open
+      Question: 004.5 share token revocation — blacklist table OR pure JWT expiry?
+      Default: blacklist table (small, < 1k rows expected)
+    - "#": Q9
+      Status: Open
+      Question: 004.15 R2 migration — full migration of existing photos OR new-only?
+      Default: full migration (clean cutover; no dual-bucket logic)
+    - "#": Q10
+      Status: Open
+      Question: 004.15 presigned URL signing — .NET (`AWSSDK.S3`) OR Python (`boto3`)?
+      Default: .NET (centralise; matches auth context)
+    - "#": Q11
+      Status: Open
+      Question: 004.15 bucket layout — one bucket all envs prefix-isolated OR one bucket per env?
+      Default: one bucket per env (`undi-prod`, `undi-dev`) — blast radius isolation
+    - "#": Q12
+      Status: Open
+      Question: 004.15 public read for share page (004.5) — public bucket + custom domain OR always-presigned?
+      Default: always-presigned with 7-day expiry (revocable; matches share-token TTL)
+    - "#": Q13
+      Status: Open
+      Question: 004.15 image transforms (avatars, thumbnails) — needed now or defer?
+      Default: defer (no transform need at MVP)
+    - "#": Q14
+      Status: Open
+      Question: 004.4 search algorithm — `ILIKE %q%` sequential scan OR `pg_trgm` GIN index?
+      Default: sequential scan (MVP scale < 10k rows; revisit if list grows)
+cycle-followups:
+  headers: []
+  placeholder: ""
+  rows: []

@@ -1,0 +1,2405 @@
+id: "005"
+project: ballot-counter
+title: UNDI — Build Plan (plan-005)
+one-liner: ""
+overview:
+  context: |-
+    Plan-005 is the monetisation layer. plan-001 shipped the election-management core. plan-002 polished post-MVP gaps. plan-003 reshaped the front door into an onboarding wizard with two counting modes. plan-004 hardened the result (Sentry, R2 storage, security headers, error-recovery UX, public share). Plan-005 turns the working product into a business: a **free tier** that covers casual counters (class elections, small clubs), and a **pay-per-election** unlock for everything above the free quota — charged through Stripe with a signed, idempotent webhook pipeline, receipts, refunds, promo codes, a revenue dashboard, and the compliance surface (T&Cs, privacy, cookie consent) a paid product needs.
+
+    **Pricing model (locked).** Free tier = first **50 ballots per account per calendar month** (see Q3, Q15). Above that, **linear per-ballot pricing** (MYR 0.50 / ballot default; Q2). An election whose ballot count fits the remaining free quota is `free` and never paywalled. An election that exceeds it is paid-tier: its **result breakdown, PDF export, and share link are locked** until paid.
+
+    **Conversion + counting flow (locked — read before any cycle).** The approved shape carries both a pre-flight quote (005.4) and a result-preview lock (005.13). These are NOT two separate charges — they are one flow:
+
+    1. User configures election (plan-003 wizard) and uploads / captures ballots → ballot count known.
+    2. **005.4 quote** shown as an informational heads-up: "200 ballots. First 50 free. Unlock full results: MYR 75." No charge yet.
+    3. OCR counts all ballots. We absorb this cost (Gemini Flash-Lite ≈ $0.003/ballot; a 200-ballot count ≈ $0.45) — bounded and cheap; it buys the sunk-cost conversion lift of letting the user see a real result before paying.
+    4. **005.13 result-preview**: winner name + total ballot count shown free. Per-candidate breakdown, per-category tallies, margins, PDF, and share link are **redacted server-side** (005.5) — not merely CSS-hidden — for unpaid paid-tier elections.
+    5. **005.6 unlock CTA** → **005.7 Stripe Checkout** (hosted, full redirect).
+    6. Payment confirmed by signed webhook → `payment_status = paid` → 005.5 gate opens → full dashboard + PDF + share unlocked.
+
+    The absorbed-OCR-cost risk (a non-converter who counts then bounces) is accepted at MVP because the preview leaks only winner + total (a real decision needs the breakdown), and the cost is small and observable via 004.1 Sentry + 005.12 revenue dashboard. The alternative — **pre-count charging** (charge before OCR runs, bounding cost to free-tier ballots only) — is documented as the deferred fallback in Q7, to switch to if abuse data demands.
+
+    **Five cycles in [Security tier](../../../.claude/rules/cycle-orchestration.md#security-tier):** 005.1 (webhook signature verify + secret material + replay protection), 005.5 (paywall authz boundary + server-side result redaction + multi-tenant isolation), 005.7 (checkout → entitlement state transition driven by webhook), 005.10 (refund → re-lock state transition driven by webhook), 005.15 (wallet balance integrity + idempotent credit). Each requires the `security-reviewer` second pass AFTER `code-reviewer` APPROVED. Threat models required in cycle notes.
+
+    **Cross-plan dependencies (plan-003 / plan-004 → plan-005):**
+
+    | Upstream cycle | Used by | What |
+    |---|---|---|
+    | 003.11 / 003.12 / 003.19 | 005.4 | uploaded / captured ballot count is the quote input |
+    | 003.16 finalise + dashboard | 005.5 / 005.13 | the gated surfaces (dashboard, PDF, result breakdown) are post-finalise |
+    | 003.16 PDF export | 005.5 | PDF endpoint gains the paywall gate |
+    | 004.5 public share | 005.5 | share link is a paid-tier surface — issuing one requires `paid` / `free` state |
+    | 004.1 Sentry | 005.* | webhook failures, signature rejections, entitlement-sync errors must be observable |
+    | 004.8 security headers | 005.6 / 005.7 | CSP return-URL + webhook routes are same-origin; hosted Checkout is a full redirect (no CSP `script-src` change needed for Stripe.js since we don't embed it) |
+    | 003.21 Telegram notify | 005.6 | a Telegram-opted counter receives the unlock / checkout link in-chat (Q16) |
+
+    **Plan-003 and plan-004 must complete before any plan-005 cycle starts.** Plan-005 entry state = post plan-004 final state.
+
+    **Auth model.** One new unauthenticated surface: `POST /api/stripe/webhook` — authenticated by **Stripe signature**, not a user session (by design; 005.1). Every other new endpoint is owner-scoped (the election's owner) except the admin revenue route (005.12), gated by an env email allow-list.
+
+    **New runtime dependencies (declared per cycle):**
+
+    - `Stripe.net` (.NET official SDK; Apache-2.0) — 005.1 webhook + 005.7 Checkout + 005.10 refund + 005.11 coupons + 005.15 wallet top-up.
+    - **No client-side Stripe SDK.** Hosted Checkout is a server-created session + full-page redirect to `session.url`; the browser never embeds `@stripe/stripe-js`. Keeps the web bundle lean and the CSP unchanged.
+    - Feature flags are **env-var, server-side** (`FEATURE_WALLET`, etc.; Q17) — no third-party flag service at MVP.
+  stack: Unchanged from `docs/archive/plan-001/plan-001.md` §"Stack" plus `Stripe.net` (005.1). No new infra layers. Stripe is a managed external dependency reached over HTTPS; deployment topology unchanged. Webhook ingress is a new public route on the existing API — Caddy forwards `/api/stripe/webhook` to the API unchanged (no new service).
+  tdd-cycle-format: |-
+    See `.claude/rules/cycle-orchestration.md` (paired with `.claude/rules/tdd.md` + `.claude/rules/commit.md`). Reviewer separation, architect gate, NO-DEFER, subagent prompt skeleton, reviewer hallucination guard — all unchanged. Architect-review value on every cycle is mandatory (missing field → STOP per the cycle-orchestration rule). Security-tier cycles force the architect tier to **opus** and add the `security-reviewer` second pass regardless of the per-cycle field.
+
+    Per-cycle model + agent rows below follow the `docs/archive/plan-001/plan-001.md` §"Model rules" + §"Agent roles" tables.
+critical-path:
+  - "005.3"
+  - "005.5"
+  - "005.4"
+  - "005.7"
+  - "005.9"
+  - "005.11"
+wall-time-saved: ~60%
+batches:
+  - id: P5.B01
+    cycles:
+      - "005.1"
+      - "005.3"
+      - "005.14"
+    wall-time: 90–180 min
+    notes: Foundation. Stripe webhook receiver (**security tier**, opus — signature verify + idempotency) + quota schema (opus — ledger + monthly-sum) + compliance surface (sonnet, pure web, zero deps). 005.1 + 005.3 both touch `Program.cs` → append-merge.
+    heading: P5.B01 — three parallel sessions
+    intro: 'Entry state: plan-004 P4.B06 merged. `git log --oneline` shows all plan-004 commits. `docs/plan-005.yaml` exists with all 15 rows "Not started". R2 storage live, Sentry active, security headers shipped. Stripe account exists in test mode; `.env` has `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (test-mode values).'
+  - id: P5.B02
+    cycles:
+      - "005.5"
+      - "005.2"
+    wall-time: 90–180 min
+    notes: Paywall gate + server-side redaction (**security tier**, opus — the enforcement everything rests on; owns `payment_status` column) + pricing page & calculator (sonnet, web). Disjoint (api vs web).
+    heading: P5.B02 — two parallel sessions
+    intro: "Entry state: P5.B01 merged. `Program.cs` registers Stripe + webhook + QuotaService. Compliance pages live."
+  - id: P5.B03
+    cycles:
+      - "005.4"
+      - "005.13"
+    wall-time: 60–120 min
+    notes: Quote endpoint (opus — reads quota + payment_status) + result-preview lock rendering (sonnet, web, consumes 005.5's redacted payload). Disjoint (ElectionEndpoints vs web).
+    heading: P5.B03 — two parallel sessions
+    intro: "Entry state: P5.B02 merged. `payment_status` column live + gated surfaces enforce 402 + results redacted server-side. `lib/pricing.ts` constants established."
+  - id: P5.B04
+    cycles:
+      - "005.7"
+      - "005.6"
+    wall-time: 90–180 min
+    notes: Checkout session + webhook→entitlement (**security tier**, opus — the money path; owns `payment` table) + unlock CTA (sonnet, web). Disjoint (Program.cs only 005.7).
+    heading: P5.B04 — two parallel sessions
+    intro: "Entry state: P5.B03 merged. Quote endpoint live + result-lock rendering live."
+  - id: P5.B05
+    cycles:
+      - "005.8"
+      - "005.9"
+      - "005.10"
+      - "005.12"
+    wall-time: 90–180 min
+    notes: Checkout-return UX (sonnet, web) + receipts (sonnet) + refund→relock (**security tier**, opus) + revenue dashboard (sonnet). 005.9 ‖ 005.10 share `StripeFixture` → append-merge. ElectionEndpoints only 005.9; Program.cs only 005.12.
+    heading: P5.B05 — four parallel sessions
+    intro: "Entry state: P5.B04 merged. Checkout + entitlement-grant live; unlock CTA live. **`StripeFixture` append-merge applies to 005.9 ‖ 005.10 — see §Merge protocol.**"
+  - id: P5.B06
+    cycles:
+      - "005.11"
+      - "005.15"
+    wall-time: 90–180 min
+    notes: Promo codes (sonnet — extends 005.7/005.9 checkout) + wallet dark-ship (**security tier**, opus — append-only ledger + idempotent credit). Disjoint (Program.cs only 005.15).
+    heading: P5.B06 — two parallel sessions
+    intro: "Entry state: P5.B05 merged. Receipts, refunds, revenue dashboard live. Full free→pay→unlock→refund loop works."
+cycles:
+  - id: "005.1"
+    title: Stripe SDK + signed webhook receiver
+    primary:
+      - dotnet-expert
+    deps: []
+    batch: P5.B01
+    arch-review:
+      state: required
+      tier: opus
+      reason: webhook signature-verify mechanism + idempotency/replay-protection store shape + secret storage + raw-body capture middleware ordering + which event types are handled vs ignored
+    security-tier: true
+    closes: new — payment ingress before any paid feature.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required. Attacker capabilities: forge a webhook POST to grant themselves entitlement; replay a captured legitimate event to double-process; tamper a payload after signing; read the webhook secret from logs or a leaked env. Mitigations: `EventUtility.ConstructEvent` rejects any payload whose `Stripe-Signature` HMAC-SHA256 (over `timestamp.rawBody`, keyed by the endpoint secret) doesn't match, and rejects timestamps outside the tolerance window (replay-of-old); every accepted event's `id` is written to `stripe_webhook_event` (PK) inside the same transaction as its side effect, so a re-delivery is a no-op; the **raw** request body is read before any model binding (signature is over raw bytes — re-serialisation breaks it); the secret loads from env (`STRIPE_WEBHOOK_SECRET`) and a Serilog destructuring filter drops `*_SECRET|STRIPE_*` keys. Residual risk: a leaked endpoint secret lets an attacker forge events — rotate via Stripe dashboard; secret is not in the client bundle or any served asset.
+
+      Scope: register `Stripe.net`; add a raw-body-capturing webhook endpoint that verifies the signature, deduplicates on event id, and dispatches handled event types to a no-op stub handler (real entitlement transitions land in 005.7 / 005.10 / 005.15 — this cycle only proves signature + idempotency + dispatch). Handled now: `checkout.session.completed`, `charge.refunded` (dispatched to stubs). Unknown event types are acknowledged with 200 (so Stripe stops retrying) but recorded as `processed = false`.
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Payments/
+        - apps/api/UNDI.Api/Program.cs
+        - supabase/migrations/
+        - apps/api/UNDI.Api.Tests/Payments/
+        - .env.example
+      new-files:
+        - StripeWebhookEndpoint.cs
+        - IStripeEventHandler.cs
+        - StubStripeEventHandler.cs
+        - StripeWebhookEvent.cs
+        - StripeFixture.cs
+        - 0XX_stripe_webhook_event.sql
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Webhook_ValidSignature_Returns200AndRecordsEventOnce()
+              {
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_1", electionId: E1);
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  var resp = await PostWebhookAsync(payload, sig);
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  (await Db.StripeWebhookEvents.CountAsync(e => e.StripeEventId == "evt_1")).Should().Be(1);
+              }
+
+              [Fact]
+              public async Task Webhook_TamperedPayload_Returns400AndRecordsNothing()
+              {
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_2", electionId: E1);
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  var tampered = payload.Replace(E1.ToString(), E2.ToString()); // sig no longer matches body
+                  var resp = await PostWebhookAsync(tampered, sig);
+                  resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+                  (await Db.StripeWebhookEvents.AnyAsync()).Should().BeFalse();
+              }
+
+              [Fact]
+              public async Task Webhook_WrongSecret_Returns400()
+              {
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_3", electionId: E1);
+                  var sig = StripeFixture.Sign(payload, "whsec_attacker_secret");
+                  var resp = await PostWebhookAsync(payload, sig);
+                  resp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+              }
+
+              [Fact]
+              public async Task Webhook_ReplayedEventId_DispatchedExactlyOnce()
+              {
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_4", electionId: E1);
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  await PostWebhookAsync(payload, sig);
+                  await PostWebhookAsync(payload, sig); // Stripe re-delivery
+                  StubHandler.DispatchCount("evt_4").Should().Be(1);
+              }
+
+              [Fact]
+              public async Task Webhook_UnknownEventType_Returns200AndMarksUnprocessed()
+              {
+                  var payload = StripeFixture.RawEvent(eventId: "evt_5", type: "invoice.voided");
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  var resp = await PostWebhookAsync(payload, sig);
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  (await Db.StripeWebhookEvents.SingleAsync(e => e.StripeEventId == "evt_5")).Processed.Should().BeFalse();
+              }
+      green:
+        meta-raw: new — raw-body read via `EnableBuffering` or `PipeReader`, `EventUtility.ConstructEvent`
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`, `opus` — `security-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session A — Cycle 005.1 (Stripe SDK + signed webhook receiver)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.1 orchestrator for UNDI. Stripe webhook ingress: register `Stripe.net`, add a raw-body-capturing webhook endpoint that verifies the `Stripe-Signature`, deduplicates on event id (replay protection), and dispatches handled event types to a stub handler. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → SECURITY-REVIEW (fresh `security-reviewer` via `Agent`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** `git worktree list` must show cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.1` on branch `cycle/005.1`. STOP if not.
+
+        **SECURITY TIER** — `code-reviewer` AND `security-reviewer` BOTH must APPROVE. Threat model required. This is the **foundation** of the entire payment pipeline — 005.7 / 005.10 / 005.15 register handlers on the dispatcher built here. Ship clean.
+
+        Parallel-safe with 005.3 (Program.cs append-merge — see §Merge protocol) and 005.14 (disjoint, pure web).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `apps/api/UNDI.Api/Program.cs` — current middleware ordering + DI; webhook map + Stripe registration join here.
+        7. `apps/api/UNDI.Api/Endpoints/` — existing endpoint style (Minimal API conventions).
+        8. `docs/cycles/004.1.md` — Sentry config; webhook failures must surface as Sentry events (no secret in the event).
+        9. `apps/api/UNDI.Api.Tests/` — existing Testcontainers Postgres fixture + `TestLogCapture` helper.
+        10. `.env.example` — current env key conventions.
+
+        Architecture review: **REQUIRED (opus)** — signature-verify mechanism + raw-body capture middleware ordering + idempotency/replay-protection store shape + which event types are handled vs ignored + secret storage + Serilog secret filtering. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
+
+        - Verify with `Stripe.EventUtility.ConstructEvent(rawBody, sigHeader, secret)` — enforces HMAC-SHA256 over `timestamp.rawBody` AND the timestamp tolerance window (replay-of-old rejected).
+        - Raw body read BEFORE any model binding (re-serialisation breaks the signature). Use `HttpRequest.EnableBuffering()` or read the `PipeReader` directly.
+        - Idempotency: write `stripe_webhook_event.stripe_event_id` (PK) in the SAME transaction as the side effect. Re-delivery = no-op.
+        - Handled now: `checkout.session.completed`, `charge.refunded` → dispatch to `StubStripeEventHandler` (real handlers land in 005.7/005.10). Unknown types → 200 + `processed=false`.
+        - Signature failure → 400. Handler error → 500 (so Stripe retries). Unknown type → 200 (so Stripe stops).
+        - Secret from env (`STRIPE_WEBHOOK_SECRET`); Serilog destructuring policy drops `*_SECRET|STRIPE_*`.
+
+        Threat model (write into cycle notes §"Threat model"):
+
+        - Attacker can: forge a webhook POST to grant entitlement; replay a captured legit event to double-process; tamper a payload after signing; read the secret from logs / leaked env.
+        - Mitigations: `ConstructEvent` rejects bad signature + out-of-tolerance timestamp; idempotency PK makes replay a no-op; raw-body read preserves signature integrity; secret env-loaded + Serilog-filtered; secret not in client bundle or served asset.
+        - Residual: a leaked endpoint secret allows forgery — rotate via Stripe dashboard; document the rotation runbook.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.1).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Payments/
+        cat apps/api/UNDI.Api/Payments/StripeWebhookEndpoint.cs
+        cat apps/api/UNDI.Api/Payments/IStripeEventHandler.cs
+        grep -n "ConstructEvent\|EnableBuffering\|PipeReader" apps/api/UNDI.Api/Payments/StripeWebhookEndpoint.cs
+        grep -n "MapPost.*stripe/webhook\|AddStripe\|StripeConfiguration" apps/api/UNDI.Api/Program.cs
+        ls supabase/migrations/ | tail -3
+        grep -rn "STRIPE_\|_SECRET" apps/api/UNDI.Api/ | grep -i "serilog\|destructur" 
+        cat apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 5 new .NET tests (valid-sig 200 + recorded-once, tampered-payload 400 + nothing-recorded, wrong-secret 400, replayed-event dispatched-once, unknown-type 200 + processed-false). Total: 5 new tests. `TestLogCapture` asserts the secret never appears in logs.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.1 — stripe webhook
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/StripeWebhookEndpoint.cs`, `IStripeEventHandler.cs`, `StubStripeEventHandler.cs`, `StripeWebhookEvent.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_stripe_webhook_event.sql`, `apps/api/UNDI.Api.Tests/Payments/StripeWebhookTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs`, `.env.example` (extend), `docs/plan-005.yaml`, `docs/cycles/005.1.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.1 commit hash`.
+
+        Out of bounds: no real entitlement transitions (stub handler only — 005.7/005.10/005.15 own those); no Checkout session creation (005.7); no client-side Stripe SDK; no new auth boundary (webhook is signature-authed by design).
+
+        STOP conditions: architect NO-GO; `STRIPE_WEBHOOK_SECRET` missing from `.env`; signature-verify test passes against a wrong secret (catastrophic — STOP); secret appears in any log capture; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict (1-line), both reviewer verdicts with agent IDs per pass, gate count, secret-not-logged assertion result, two commit hashes, deviations, residual risks (secret-rotation runbook noted).
+      after: ---
+  - id: "005.2"
+    title: Pricing page + cost calculator widget
+    primary:
+      - react-expert
+    deps: []
+    batch: P5.B02
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: single pricing-math source-of-truth shared client/server vs duplicated + currency formatting per locale; verify the client calculator and the server quote (005.4
+    security-tier: false
+    closes: new — public pricing surface + self-serve cost estimate before signup.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: a public `/pricing` marketing page (free-tier explainer, per-ballot price, worked examples, FAQ) plus an interactive `<CostCalculator>` (ballot-count input → live price). The pricing math lives in one pure module (`lib/pricing.ts`) consumed by both the calculator here and the quote display in 005.6; the server (005.4) mirrors the same constants. Locale-aware currency formatting (`Intl.NumberFormat`) for MYR / SGD / USD (Q4)."
+    file-ownership:
+      dirs:
+        - apps/web/lib/
+        - apps/web/components/pricing/
+        - apps/web/app/pricing/
+      new-files:
+        - pricing.ts
+        - CostCalculator.tsx
+        - pricing/page.tsx
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('calculator shows free for counts within the free tier', async () => {
+                render(<CostCalculator currency="MYR" />);
+                await userEvent.type(screen.getByLabelText(/ballots/i), '40');
+                expect(screen.getByTestId('quote-amount')).toHaveTextContent(/free/i);
+              });
+
+              test('calculator charges only ballots above the free tier', async () => {
+                render(<CostCalculator currency="MYR" />);
+                await userEvent.type(screen.getByLabelText(/ballots/i), '200');
+                // 50 free, 150 x RM0.50 = RM75.00
+                expect(screen.getByTestId('quote-amount')).toHaveTextContent('RM 75.00');
+                expect(screen.getByTestId('billable-count')).toHaveTextContent('150');
+              });
+
+              test('pricing math module matches a known table', () => {
+                expect(quoteFor({ ballots: 50, currency: 'MYR' }).amountCents).toBe(0);
+                expect(quoteFor({ ballots: 51, currency: 'MYR' }).amountCents).toBe(50);
+                expect(quoteFor({ ballots: 200, currency: 'MYR' }).amountCents).toBe(7500);
+              });
+
+              test('calculator rejects non-positive and non-numeric input', async () => {
+                render(<CostCalculator currency="MYR" />);
+                await userEvent.type(screen.getByLabelText(/ballots/i), '-5');
+                expect(screen.getByTestId('quote-amount')).toHaveTextContent(/enter a ballot count/i);
+              });
+      green:
+        meta-raw: pure `quoteFor({ ballots, currency, freeUsedThisMonth? }
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `react-expert`"
+    session:
+      title: Session B — Cycle 005.2 (Pricing page + cost calculator widget)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.2 orchestrator for UNDI. Public `/pricing` page + `<CostCalculator>` (ballot count → live price) backed by a single pure pricing module reused by the server quote (005.4). Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.2` on branch `cycle/005.2`. STOP if not.
+
+        Parallel-safe with 005.5 (web vs api; disjoint). Note: this cycle establishes `lib/pricing.ts` constants that 005.4's server `PricingConstants` must mirror exactly.
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `apps/web/lib/` — existing util conventions; `pricing.ts` joins here.
+        7. `apps/web/app/` — existing public-page + `metadata` conventions; shadcn input components.
+
+        Architecture review: **REQUIRED (sonnet)** — single pricing-math source-of-truth (client + server mirror) + currency formatting per locale (`Intl.NumberFormat`) + the calculator's input-validation surface. Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - `lib/pricing.ts` exports `quoteFor({ ballots, currency, freeUsedThisMonth? })` (pure) + constants `FREE_BALLOTS=50`, `UNIT_PRICE_CENTS={MYR:50,SGD:20,USD:15}` (Q2/Q3).
+        - Currency via `Intl.NumberFormat` (Q4).
+        - 005.4 server `PricingConstants` will mirror these — values asserted equal in a cross-check test there. Flag any future drift as `[BLOCKER]`.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.2).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/lib/pricing.ts apps/web/components/pricing apps/web/app/pricing
+        cat apps/web/lib/pricing.ts
+        grep -n "FREE_BALLOTS\|UNIT_PRICE_CENTS\|Intl.NumberFormat" apps/web/lib/pricing.ts apps/web/components/pricing/CostCalculator.tsx
+        grep -n "metadata" apps/web/app/pricing/page.tsx
+        ```
+
+        Gate: pre-cycle `npm test` baseline green. + 4 new web tests (free within tier, charges excess only, pricing-math table, rejects non-positive/non-numeric). Manual smoke: load `/pricing`, type counts, verify live price + free-tier copy.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 005.2 — pricing page
+        ```
+
+        Stage: `apps/web/lib/pricing.ts`, `apps/web/components/pricing/CostCalculator.tsx`, `apps/web/app/pricing/page.tsx`, `apps/web/**/__tests__/` (4 tests), `docs/plan-005.yaml`, `docs/cycles/005.2.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.2 commit hash`.
+
+        Out of bounds: no server quote endpoint (005.4); no checkout (005.6/005.7); no payment state.
+
+        STOP conditions: architect NO-GO; pricing-math table test fails; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, manual-smoke confirmation, constants confirmed (for 005.4 to mirror), two commit hashes, deviations.
+      after: ---
+  - id: "005.3"
+    title: Free-tier quota schema + monthly consumption query
+    primary:
+      - database-engineer (cross-cuts dotnet)
+    deps: []
+    batch: P5.B01
+    arch-review:
+      state: required
+      tier: opus
+      reason: ledger vs counter design + calendar-month vs rolling-30-day window (Q15
+    security-tier: false
+    closes: new — the quota model every paywall decision reads from.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: an append-only `quota_consumption_ledger` (one row per election-count event: account, election, ballots consumed, recorded `consumed_at`) plus `account_quota` (per-account `free_ballots_per_month`, default 50, so the floor can be ratcheted per account and early users grandfathered — Q12). A `QuotaService` computes `BallotsUsedThisMonth` (sum over the current **calendar month, UTC** — Q15) and `FreeRemaining` (clamped at 0). Recording consumption is idempotent per election (re-counting the same election doesn't double-charge the quota)."
+    file-ownership:
+      dirs:
+        - supabase/migrations/
+        - apps/api/UNDI.Api/Quota/
+        - apps/api/UNDI.Api/Program.cs
+        - apps/api/UNDI.Api.Tests/Quota/
+      new-files:
+        - QuotaService.cs
+        - AccountQuota.cs
+        - QuotaConsumptionLedger.cs
+        - 0XX_account_quota.sql
+        - 0XX_quota_consumption_ledger.sql
+    phases:
+      red:
+        code:
+          - lang: sql
+            src: |-
+              -- pgTAP (supabase/migrations test, mirrors plan-001 Cycle 1.1)
+              SELECT has_table('public', 'quota_consumption_ledger', 'ledger table exists');
+              SELECT has_table('public', 'account_quota', 'account_quota table exists');
+              SELECT col_is_fk('public', 'quota_consumption_ledger', 'account_id', 'ledger.account_id is FK');
+              SELECT col_is_fk('public', 'quota_consumption_ledger', 'election_id', 'ledger.election_id is FK');
+              SELECT col_default_is('public', 'account_quota', 'free_ballots_per_month', '50', 'default free quota is 50');
+              SELECT col_has_check('public', 'quota_consumption_ledger', 'ballots_consumed', 'ballots_consumed has check >= 0');
+              -- one ledger row per election (idempotent recording)
+              SELECT col_is_unique('public', 'quota_consumption_ledger', ARRAY['election_id'], 'one ledger row per election');
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task BallotsUsedThisMonth_SumsCurrentCalendarMonthOnly()
+              {
+                  await SeedLedgerAsync(AccountA, election: G(), ballots: 30, consumedAt: ThisMonthUtc(day: 3));
+                  await SeedLedgerAsync(AccountA, election: G(), ballots: 15, consumedAt: ThisMonthUtc(day: 10));
+                  await SeedLedgerAsync(AccountA, election: G(), ballots: 99, consumedAt: LastMonthUtc(day: 28)); // excluded
+                  (await Quota.BallotsUsedThisMonthAsync(AccountA)).Should().Be(45);
+              }
+
+              [Fact]
+              public async Task FreeRemaining_ClampsAtZeroNeverNegative()
+              {
+                  await SeedLedgerAsync(AccountA, election: G(), ballots: 60, consumedAt: ThisMonthUtc(day: 2));
+                  (await Quota.FreeRemainingAsync(AccountA)).Should().Be(0);
+              }
+
+              [Fact]
+              public async Task RecordConsumption_SameElectionTwice_DoesNotDoubleCount()
+              {
+                  var e = G();
+                  await Quota.RecordConsumptionAsync(AccountA, e, ballots: 40);
+                  await Quota.RecordConsumptionAsync(AccountA, e, ballots: 40); // re-count / retry
+                  (await Quota.BallotsUsedThisMonthAsync(AccountA)).Should().Be(40);
+              }
+
+              [Fact]
+              public async Task FreeRemaining_RespectsPerAccountQuotaOverride()
+              {
+                  await SetAccountQuotaAsync(AccountA, freePerMonth: 30); // ratcheted account
+                  (await Quota.FreeRemainingAsync(AccountA)).Should().Be(30);
+              }
+      green:
+        meta-raw: FKs to `profiles` / `elections`, `ballots_consumed >= 0` check, `unique(election_id
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `database-engineer`"
+    session:
+      title: Session B — Cycle 005.3 (Free-tier quota schema + monthly consumption query)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.3 orchestrator for UNDI. Quota model: an append-only `quota_consumption_ledger` + per-account `account_quota` (default 50/month), and a `QuotaService` computing `BallotsUsedThisMonth` (calendar-month UTC) + `FreeRemaining` (clamped at 0), with idempotent per-election recording. Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.3` on branch `cycle/005.3`. STOP if not.
+
+        Parallel-safe with 005.1 (Program.cs append-merge — see §Merge protocol) and 005.14 (disjoint). This cycle is the quota foundation — 005.4 (quote) and 005.7 (consumption recording) depend on `QuotaService`. Ship clean.
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/archive/plan-001/cycles/1.1.md` (pgTAP fixture pattern) + `1.2.md` (Testcontainers pattern) — reuse, do not reinvent.
+        7. `supabase/migrations/001_init.sql` + the latest migration — current schema for `profiles` / `elections` (FK targets) + migration numbering.
+        8. `apps/api/UNDI.Api/Program.cs` — register `QuotaService` DI.
+        9. `apps/api/UNDI.Api.Tests/` — Testcontainers Postgres fixture + seed helpers.
+
+        Architecture review: **REQUIRED (opus)** — ledger vs counter design + calendar-month vs rolling-30-day window (Q15) + the index for the monthly-sum query + free/billable split at record-time vs compute-time + concurrency on simultaneous counts draining the same quota + idempotent recording key. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - Append-only `quota_consumption_ledger` (account_id FK, election_id FK, ballots_consumed int CHECK >= 0, consumed_at timestamptz). `unique(election_id)` → idempotent per-election recording (re-count doesn't double-charge).
+        - `account_quota` (account_id PK/FK, free_ballots_per_month int default 50) — per-account so the floor can be ratcheted + early users grandfathered (Q12).
+        - Window = calendar-month UTC, half-open `[month_start, next_month_start)` (Q15) — no off-by-one on the 1st/31st.
+        - Index `(account_id, consumed_at)` for the monthly-sum query.
+        - `RecordConsumptionAsync` = upsert on election_id (concurrency-safe — two requests for one election insert one row).
+        - ADR filed (new tables + the calendar-month decision).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.3).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Quota/
+        cat apps/api/UNDI.Api/Quota/QuotaService.cs
+        ls supabase/migrations/ | tail -4
+        grep -n "free_ballots_per_month\|unique\|consumed_at\|CHECK" supabase/migrations/0XX_account_quota.sql supabase/migrations/0XX_quota_consumption_ledger.sql
+        grep -n "QuotaService" apps/api/UNDI.Api/Program.cs
+        ls apps/api/UNDI.Api.Tests/Quota/
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + pgTAP schema test (7 assertions: both tables exist, 2 FKs, default-50, ballots CHECK, election_id unique) + 4 .NET tests (monthly-sum current-month-only, clamp-at-zero, idempotent recording, per-account override). Total: pgTAP file + 4 .NET tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(db): cycle 005.3 — quota schema
+        ```
+
+        Stage: `supabase/migrations/0XX_account_quota.sql`, `0XX_quota_consumption_ledger.sql`, `supabase/tests/` (pgTAP), `apps/api/UNDI.Api/Quota/QuotaService.cs`, `AccountQuota.cs`, `QuotaConsumptionLedger.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Quota/QuotaServiceTests.cs`, `docs/adr/` (new ADR), `docs/plan-005.yaml`, `docs/cycles/005.3.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.3 commit hash`.
+
+        Out of bounds: no payment_status column (005.5 owns); no quote computation (005.4 owns); no consumption-recording call site wiring (005.7 calls `RecordConsumptionAsync`); no UI (005.13 quota meter is out of plan-005 scope — see plan-005 §Context note).
+
+        STOP conditions: architect NO-GO; month-boundary test fails on a 1st/31st edge; idempotency test inserts two rows; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count (pgTAP + .NET), calendar-month decision confirmed, ADR path, two commit hashes, deviations.
+      after: ---
+  - id: "005.4"
+    title: Pre-flight quote endpoint
+    primary:
+      - dotnet-expert
+    deps:
+      - "005.3"
+      - "005.5"
+    batch: P5.B03
+    arch-review:
+      state: required
+      tier: opus
+      reason: quote = pure function of (ballot count, free remaining, unit price
+    security-tier: false
+    closes: new — the server price the UI (005.6) and checkout (005.7) trust.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: `GET /api/elections/{id}/quote` returns `{ totalBallots, freeRemaining, billableBallots, unitPriceCents, currency, amountCents, paymentStatus }`. Owner-scoped. `paymentStatus` is `free` when the election fits remaining quota (amount 0), else `unpaid` (or the persisted `paid`/`refunded`). The quote imports the **same** pricing constants as `lib/pricing.ts` (005.2) — server is authoritative; the client display must match. Quote reflects quota already consumed this month by the account."
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Payments/
+        - apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        - GET /quote
+        - apps/api/UNDI.Api.Tests/Payments/
+      new-files:
+        - QuoteDto.cs
+        - QuoteService.cs
+        - PricingConstants.cs
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Quote_ElectionWithinFreeQuota_AmountZeroStatusFree()
+              {
+                  var e = await SeedElectionWithBallotsAsync(owner: UserA, ballots: 40);
+                  var q = await (await AuthedClient.GetAsync($"/api/elections/{e.Id}/quote"))
+                      .Content.ReadFromJsonAsync<QuoteDto>();
+                  q!.BillableBallots.Should().Be(0);
+                  q.AmountCents.Should().Be(0);
+                  q.PaymentStatus.Should().Be("free");
+              }
+
+              [Fact]
+              public async Task Quote_ElectionOverFreeQuota_ChargesExcessOnly()
+              {
+                  var e = await SeedElectionWithBallotsAsync(owner: UserA, ballots: 200);
+                  var q = await (await AuthedClient.GetAsync($"/api/elections/{e.Id}/quote"))
+                      .Content.ReadFromJsonAsync<QuoteDto>();
+                  q!.FreeRemaining.Should().Be(50);
+                  q.BillableBallots.Should().Be(150);
+                  q.UnitPriceCents.Should().Be(50);
+                  q.AmountCents.Should().Be(7500);
+                  q.PaymentStatus.Should().Be("unpaid");
+              }
+
+              [Fact]
+              public async Task Quote_AccountPartlyConsumedQuota_ReducesFreeRemaining()
+              {
+                  await SeedLedgerAsync(UserA, election: G(), ballots: 30, consumedAt: ThisMonthUtc(day: 1));
+                  var e = await SeedElectionWithBallotsAsync(owner: UserA, ballots: 100);
+                  var q = await (await AuthedClient.GetAsync($"/api/elections/{e.Id}/quote"))
+                      .Content.ReadFromJsonAsync<QuoteDto>();
+                  q!.FreeRemaining.Should().Be(20);
+                  q.BillableBallots.Should().Be(80);
+                  q.AmountCents.Should().Be(4000);
+              }
+
+              [Fact]
+              public async Task Quote_NonOwner_Returns403()
+              {
+                  var e = await SeedElectionWithBallotsAsync(owner: UserA, ballots: 100);
+                  var resp = await UserBAuthedClient.GetAsync($"/api/elections/{e.Id}/quote");
+                  resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+              }
+      green:
+        meta-raw: pure compute over `QuotaService.FreeRemainingAsync` + pricing constants
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session A — Cycle 005.4 (Pre-flight quote endpoint)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.4 orchestrator for UNDI. `GET /api/elections/{id}/quote` returns `{ totalBallots, freeRemaining, billableBallots, unitPriceCents, currency, amountCents, paymentStatus }`, owner-scoped, mirroring `lib/pricing.ts` constants and reading `QuotaService.FreeRemaining`. Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.4` on branch `cycle/005.4`. STOP if not.
+
+        Parallel-safe with 005.13 (ElectionEndpoints vs web; disjoint). Depends on 005.3 (QuotaService) + 005.5 (`payment_status` column) — both merged in B01/B02.
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §API cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.3.md` — `QuotaService` API (`FreeRemainingAsync`).
+        7. `docs/cycles/005.5.md` — `payment_status` semantics + the gate (quote is NOT gated — it is pre-payment).
+        8. `docs/cycles/005.2.md` — `lib/pricing.ts` constants to mirror.
+        9. `apps/web/lib/pricing.ts` — the constants the server must match.
+        10. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — add `GET /quote`; owner-check convention.
+
+        Architecture review: **REQUIRED (opus)** — quote as a pure function of (ballot count, free remaining, unit price) + ballot-count source for upload vs capture mode + recompute-at-checkout to prevent a stale-price exploit + currency source + ensuring quote is side-effect-free (does NOT consume quota). Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - `QuoteService` is pure compute over `QuotaService.FreeRemainingAsync` + `PricingConstants` (mirrors `lib/pricing.ts` — assert equal in a test).
+        - `paymentStatus`: persisted `paid`/`refunded` if set; else `free` (within remaining quota, amount 0) or `unpaid` (over quota).
+        - Quote is side-effect-free — calling it does NOT record consumption.
+        - Currency from a defined source (account/election setting, not a client header).
+        - 005.7 recomputes the quote server-side at checkout (the quote endpoint's number is advisory for display).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.4).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Payments/
+        cat apps/api/UNDI.Api/Payments/QuoteService.cs apps/api/UNDI.Api/Payments/PricingConstants.cs
+        grep -n "MapGet.*quote\|/quote" apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        grep -n "FreeRemaining\|RecordConsumption" apps/api/UNDI.Api/Payments/QuoteService.cs
+        grep -n "FREE_BALLOTS\|UNIT_PRICE" apps/web/lib/pricing.ts
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 4 new .NET tests (within-free amount-zero status-free, over-free charges-excess, partly-consumed reduces-free-remaining, non-owner 403) + 1 constants-parity test (server == `lib/pricing.ts`). Total: 5 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.4 — quote endpoint
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/QuoteDto.cs`, `QuoteService.cs`, `PricingConstants.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Payments/QuoteTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.4.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.4 commit hash`.
+
+        Out of bounds: no Checkout session (005.7); no consumption recording (005.7 calls it post-payment); no UI (005.6); quote must not mutate state.
+
+        STOP conditions: architect NO-GO; quote records consumption (side-effect leak); server amount diverges from `lib/pricing.ts`; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, constants-parity confirmed, side-effect-free confirmed, two commit hashes, deviations.
+      after: ---
+  - id: "005.5"
+    title: Paywall gate + server-side result redaction
+    primary:
+      - dotnet-expert
+    deps:
+      - "005.3"
+    batch: P5.B02
+    arch-review:
+      state: required
+      tier: opus
+      reason: gate as middleware/filter vs per-endpoint guard + the redaction shape for the results DTO + which routes are gated + the 402 status choice + ensuring `payment_status` is never settable from a client DTO
+    security-tier: true
+    closes: new — the server-side enforcement the entire paywall rests on.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required. Attacker capabilities: call the dashboard / PDF / results API directly to bypass the UI; mass-assign `payment_status=paid` via an election-update endpoint; IDOR another owner's paid election; scrape the locked breakdown from the results JSON even though the UI hides it. Mitigations: the gate is enforced **server-side** on every paid-tier surface (`402 Payment Required` when `payment_status ∈ {unpaid, refunded}`); `payment_status` is mutated **only** by webhook handlers (005.7 / 005.10) and is excluded from every request-bound DTO (no mass-assignment); owner-scope check precedes the paywall check (a non-owner gets 403 before 402); for unpaid paid-tier elections the results endpoint **omits the breakdown from the payload** (returns winner + total only) so there is nothing to scrape — the lock is in the data, not the CSS. Residual risk: a user who already paid then refunds keeps any PDF they downloaded pre-refund (un-revocable); re-lock prevents future access (005.10).
+
+      Scope: gate `GET /api/elections/{id}/dashboard`, `GET /api/elections/{id}/result.pdf`, `POST /api/elections/{id}/share`, and redact `GET /api/elections/{id}/results` — all on `payment_status`. `free` and `paid` pass; `unpaid` and `refunded` are blocked (402) or redacted. Owner check first.
+    file-ownership:
+      dirs:
+        - supabase/migrations/
+        - apps/api/UNDI.Api/Payments/
+        - apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        - apps/api/UNDI.Api.Tests/Payments/
+      new-files:
+        - PaywallFilter.cs
+        - 0XX_election_payment_status.sql
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Theory]
+              [InlineData("unpaid", HttpStatusCode.PaymentRequired)]
+              [InlineData("refunded", HttpStatusCode.PaymentRequired)]
+              [InlineData("free", HttpStatusCode.OK)]
+              [InlineData("paid", HttpStatusCode.OK)]
+              public async Task Dashboard_GatedByPaymentStatus(string status, HttpStatusCode expected)
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: status, ballots: 200);
+                  (await AuthedClient.GetAsync($"/api/elections/{e.Id}/dashboard")).StatusCode.Should().Be(expected);
+              }
+
+              [Fact]
+              public async Task Pdf_UnpaidPaidTier_Returns402()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  (await AuthedClient.GetAsync($"/api/elections/{e.Id}/result.pdf")).StatusCode
+                      .Should().Be(HttpStatusCode.PaymentRequired);
+              }
+
+              [Fact]
+              public async Task Share_UnpaidPaidTier_Returns402()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  (await AuthedClient.PostAsync($"/api/elections/{e.Id}/share", null)).StatusCode
+                      .Should().Be(HttpStatusCode.PaymentRequired);
+              }
+
+              [Fact]
+              public async Task Results_UnpaidPaidTier_OmitsBreakdownReturnsWinnerAndTotal()
+              {
+                  var e = await SeedCountedElectionAsync(owner: UserA, paymentStatus: "unpaid",
+                      winner: "Ahmad", total: 200);
+                  var body = await (await AuthedClient.GetAsync($"/api/elections/{e.Id}/results"))
+                      .Content.ReadFromJsonAsync<ResultsDto>();
+                  body!.Winner.Should().Be("Ahmad");
+                  body.TotalBallots.Should().Be(200);
+                  body.Breakdown.Should().BeNull(); // redacted server-side
+              }
+
+              [Fact]
+              public async Task Results_Paid_IncludesBreakdown()
+              {
+                  var e = await SeedCountedElectionAsync(owner: UserA, paymentStatus: "paid",
+                      winner: "Ahmad", total: 200);
+                  var body = await (await AuthedClient.GetAsync($"/api/elections/{e.Id}/results"))
+                      .Content.ReadFromJsonAsync<ResultsDto>();
+                  body!.Breakdown.Should().NotBeNull();
+              }
+
+              [Fact]
+              public async Task PaymentStatus_NotMutableViaElectionUpdate()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  await AuthedClient.PatchAsJsonAsync($"/api/elections/{e.Id}", new { paymentStatus = "paid", title = "x" });
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("unpaid"); // ignored
+              }
+
+              [Fact]
+              public async Task Dashboard_NonOwner_Returns403_Before402()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  (await UserBAuthedClient.GetAsync($"/api/elections/{e.Id}/dashboard")).StatusCode
+                      .Should().Be(HttpStatusCode.Forbidden);
+              }
+      green:
+        meta-raw: "`payment_status text not null default 'unpaid' check (payment_status in ('unpaid','free','paid','refunded'"
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`, `opus` — `security-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session A — Cycle 005.5 (Paywall gate + server-side result redaction)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.5 orchestrator for UNDI. Paywall: add the `payment_status` column, gate `dashboard` / `result.pdf` / `share` with `402 Payment Required` when `unpaid`/`refunded`, and **redact the results breakdown server-side** (winner+total only) for unpaid paid-tier elections. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer`) → SECURITY-REVIEW (fresh `security-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.5` on branch `cycle/005.5`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required. This is the enforcement the entire paywall rests on — get the server-side redaction right (lock in data, not CSS).
+
+        Parallel-safe with 005.2 (api vs web; disjoint).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/003.16.md` — finalise + dashboard + PDF contract (the surfaces being gated).
+        7. `docs/cycles/004.5.md` — public share endpoint (gains the gate).
+        8. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — dashboard / results / pdf / share routes + the election-update DTO (must NOT carry `payment_status`).
+        9. `supabase/migrations/` — latest migration + `elections` table shape.
+        10. `apps/api/UNDI.Api.Tests/` — Testcontainers fixture + `AuthedClient` / `UserBAuthedClient` helpers.
+
+        Architecture review: **REQUIRED (opus)** — gate as a Minimal-API filter vs per-endpoint guard + the redacted `ResultsDto` shape + which routes are gated + the 402 choice + ensuring `payment_status` is never settable from a client DTO + owner-check-before-paywall ordering. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
+
+        - `payment_status text not null default 'unpaid' check (in 'unpaid','free','paid','refunded')` on `elections`.
+        - Gate dashboard / result.pdf / share: `free`+`paid` pass; `unpaid`+`refunded` → 402. Owner check FIRST (non-owner → 403 before 402).
+        - `GET /results`: for unpaid paid-tier, OMIT `Breakdown` from the payload (null) — redaction in the data, not the client.
+        - `payment_status` excluded from every request-bound DTO (no mass-assignment). The election-update PATCH ignores it.
+        - The `free` state is stamped by the count-completion path (computed from quota — coordinate with 005.4's quota read + 003.16's finalise). Never set by client.
+
+        Threat model (cycle notes §"Threat model"):
+
+        - Attacker can: call dashboard/pdf/results directly to bypass the UI; mass-assign `payment_status=paid`; IDOR another owner's paid election; scrape the locked breakdown from results JSON.
+        - Mitigations: server-side gate on every surface (402); `payment_status` mutated only by webhook handlers (005.7/005.10), absent from request DTOs; owner-scope precedes paywall (403 first); breakdown omitted from the payload for unpaid (nothing to scrape).
+        - Residual: a PDF/share exported before a later refund is un-revocable (005.10 re-lock prevents future access).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.5).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Payments/
+        cat apps/api/UNDI.Api/Payments/PaywallFilter.cs
+        grep -n "PaymentRequired\|402\|payment_status\|PaywallFilter" apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        grep -rn "payment_status\|PaymentStatus" apps/api/UNDI.Api/ | grep -i "dto\|request\|update\|patch"
+        grep -n "Breakdown" apps/api/UNDI.Api/**/ResultsDto.cs apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        ls supabase/migrations/ | tail -3
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 7 new .NET tests (theory: 4 payment-status→status-code cases; pdf-402; share-402; results-omits-breakdown; results-paid-includes; payment_status-not-mutable-via-update; non-owner-403-before-402). Total: 7 new test methods.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.5 — paywall gate
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/PaywallFilter.cs`, `supabase/migrations/0XX_election_payment_status.sql`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — apply filter + redact results), `ResultsDto.cs` (redact), `Election.cs` (add field), `apps/api/UNDI.Api.Tests/Payments/PaywallTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.5.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.5 commit hash`.
+
+        Out of bounds: no Checkout / payment creation (005.7); no quote computation (005.4); no UI lock rendering (005.13); no webhook handler (005.7/005.10 set `paid`/`refunded`).
+
+        STOP conditions: architect NO-GO; the results payload for an unpaid election contains the breakdown (catastrophic redaction failure — STOP); `payment_status` settable via any request DTO; non-owner reaches 402 instead of 403; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts + agent IDs per pass, gate count, redaction-in-payload assertion result, mass-assignment-blocked confirmation, two commit hashes, deviations, residual risks.
+      after: ---
+  - id: "005.6"
+    title: Unlock CTA + checkout entry UX
+    primary:
+      - react-expert
+    deps: []
+    batch: P5.B04
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: where the CTA mounts on the results-preview screen + how it reads the quote + the redirect-to-Stripe mechanism + loading/disabled states during session creation
+    security-tier: false
+    closes: new — the conversion surface that turns a locked result into a checkout.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: an `<UnlockResultsBanner>` shown on the results-preview screen for `unpaid` paid-tier elections. Reads the 005.4 quote, renders the price, and on click POSTs to the 005.7 checkout endpoint and full-page-redirects to the returned Stripe session URL. Free-tier elections render no banner. The redirect uses `window.location.assign` (hosted Checkout; no embedded Stripe.js)."
+    file-ownership:
+      dirs:
+        - apps/web/components/payments/
+        - apps/web/lib/
+      new-files:
+        - UnlockResultsBanner.tsx
+        - useQuote.ts
+        - createCheckout.ts
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('shows unlock CTA with the quoted price for a paid-tier election', async () => {
+                server.use(quoteHandler({ billableBallots: 150, amountCents: 7500, currency: 'MYR', paymentStatus: 'unpaid' }));
+                render(<UnlockResultsBanner electionId="e1" />);
+                expect(await screen.findByText(/unlock full results/i)).toBeInTheDocument();
+                expect(screen.getByText('RM 75.00')).toBeInTheDocument();
+              });
+
+              test('free-tier election renders no banner', async () => {
+                server.use(quoteHandler({ billableBallots: 0, amountCents: 0, paymentStatus: 'free' }));
+                render(<UnlockResultsBanner electionId="e1" />);
+                expect(screen.queryByRole('button', { name: /unlock/i })).not.toBeInTheDocument();
+              });
+
+              test('clicking unlock creates a session and redirects to Stripe', async () => {
+                server.use(quoteHandler({ amountCents: 7500, paymentStatus: 'unpaid' }));
+                server.use(checkoutHandler({ url: 'https://checkout.stripe.com/c/pay/cs_test_123' }));
+                const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+                render(<UnlockResultsBanner electionId="e1" />);
+                await userEvent.click(await screen.findByRole('button', { name: /unlock/i }));
+                await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_123'));
+              });
+
+              test('button shows a pending state and is disabled while the session is created', async () => {
+                server.use(quoteHandler({ amountCents: 7500, paymentStatus: 'unpaid' }));
+                server.use(checkoutHandler({ url: 'https://checkout.stripe.com/x', delayMs: 50 }));
+                render(<UnlockResultsBanner electionId="e1" />);
+                await userEvent.click(await screen.findByRole('button', { name: /unlock/i }));
+                expect(screen.getByRole('button', { name: /redirecting|preparing/i })).toBeDisabled();
+              });
+      green:
+        meta-raw: electionId
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `react-expert`"
+    session:
+      title: Session B — Cycle 005.6 (Unlock CTA + checkout entry UX)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.6 orchestrator for UNDI. `<UnlockResultsBanner>` on the results-preview screen reads the 005.4 quote, shows the price for unpaid paid-tier, and on click POSTs to 005.7 checkout + full-page-redirects to the Stripe session URL. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.6` on branch `cycle/005.6`. STOP if not.
+
+        Parallel-safe with 005.7 (web vs api; disjoint). Reads 005.4 quote + posts to 005.7 checkout — mock both in web tests (do not depend on 005.7 being merged; integration verified post-B04 merge).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.4.md` — quote DTO shape.
+        7. `docs/cycles/005.13.md` — the results-preview screen this banner mounts on.
+        8. `docs/cycles/004.12.md` — toast layer (use for error path if shipped).
+        9. `apps/web/components/` + `apps/web/lib/` — fetch helper + MSW test conventions.
+
+        Architecture review: **REQUIRED (sonnet)** — CTA mount point + quote read + redirect mechanism (`window.location.assign`, no embedded Stripe.js) + loading/disabled states during session creation (no double-submit). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - Banner shown only for `paymentStatus==='unpaid'`; free-tier renders nothing.
+        - Click → `createCheckout(electionId)` → `window.location.assign(session.url)`.
+        - Button disabled + pending during session creation (prevents double session).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.6).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/components/payments apps/web/lib
+        cat apps/web/components/payments/UnlockResultsBanner.tsx
+        grep -n "location.assign\|createCheckout\|disabled\|paymentStatus" apps/web/components/payments/UnlockResultsBanner.tsx
+        grep -n "useQuote\|createCheckout" apps/web/lib/
+        ```
+
+        Gate: pre-cycle `npm test` baseline green. + 4 new web tests (shows CTA + price for unpaid; no banner for free; click creates session + redirects; pending+disabled during creation). Manual smoke: unpaid election shows banner → click → redirect (Stripe test mode).
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 005.6 — unlock CTA
+        ```
+
+        Stage: `apps/web/components/payments/UnlockResultsBanner.tsx`, `apps/web/lib/useQuote.ts`, `apps/web/lib/createCheckout.ts`, results-preview route (extend — mount banner), `apps/web/**/__tests__/` (4 tests), `docs/plan-005.yaml`, `docs/cycles/005.6.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.6 commit hash`.
+
+        Out of bounds: no checkout endpoint (005.7 owns); no post-return UX (005.8); no embedded Stripe.js / client SDK; no price computation (read the server quote).
+
+        STOP conditions: architect NO-GO; double-submit creates two sessions; banner shows for free-tier; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, manual-smoke result, no-double-submit confirmed, two commit hashes, deviations.
+      after: ---
+  - id: "005.7"
+    title: Stripe Checkout session + webhook → entitlement
+    primary:
+      - dotnet-expert
+    deps:
+      - "005.4"
+    batch: P5.B04
+    arch-review:
+      state: required
+      tier: opus
+      reason: Checkout session creation with server-computed amount + how the session maps back to an election (metadata vs client_reference_id
+    security-tier: true
+    closes: new — the actual money path.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required. Attacker capabilities: tamper the charge amount (pay MYR 1 to unlock a MYR 75 election); replay or forge a completion event to grant entitlement for free; pay for election A and have election B unlocked; race two completions to double-grant. Mitigations: the Checkout session is created **server-side** with a server-computed `amount` derived from the 005.4 quote — the client never supplies a price; the session carries `metadata.election_id`, and the webhook grants only when the referenced election exists, the session's `payment_status == 'paid'` (or `amount_total == 0` for a legitimate 100%-off promo from 005.11), and the event passes 005.1 signature + idempotency; the grant is keyed to the session's election, not a client-supplied id; idempotency (005.1) makes a replayed completion a no-op. Residual risk: refunds handled in 005.10.
+
+      Scope: `POST /api/elections/{id}/checkout` (owner-scoped) recomputes the quote, creates a Stripe Checkout session (one line item, server amount, `metadata.election_id`, success/cancel return URLs), returns `{ url }`. Replace the 005.1 stub: the `checkout.session.completed` handler transitions the election to `paid`, writes a `payment` audit row, and records consumption in the quota ledger. `free`-tier elections cannot create a session (409 — nothing to pay).
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Payments/
+        - apps/api/UNDI.Api/Program.cs
+        - supabase/migrations/
+        - apps/api/UNDI.Api.Tests/Payments/
+        - .env.example
+      new-files:
+        - CheckoutDto.cs
+        - CheckoutEndpoint.cs
+        - CheckoutService.cs
+        - CheckoutCompletedHandler.cs
+        - 0XX_payment.sql
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Checkout_PaidTierElection_ReturnsStripeSessionUrl()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  var body = await (await AuthedClient.PostAsync($"/api/elections/{e.Id}/checkout", null))
+                      .Content.ReadFromJsonAsync<CheckoutDto>();
+                  body!.Url.Should().StartWith("https://checkout.stripe.com/");
+              }
+
+              [Fact]
+              public async Task Checkout_FreeTierElection_Returns409()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "free", ballots: 40);
+                  (await AuthedClient.PostAsync($"/api/elections/{e.Id}/checkout", null)).StatusCode
+                      .Should().Be(HttpStatusCode.Conflict);
+              }
+
+              [Fact]
+              public async Task Checkout_NonOwner_Returns403()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  (await UserBAuthedClient.PostAsync($"/api/elections/{e.Id}/checkout", null)).StatusCode
+                      .Should().Be(HttpStatusCode.Forbidden);
+              }
+
+              [Fact]
+              public async Task Webhook_CheckoutCompleted_TransitionsToPaidAndRecordsConsumption()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_p", electionId: e.Id,
+                      stripePaymentStatus: "paid", amountCents: 7500);
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("paid");
+                  (await Db.Payments.CountAsync(p => p.ElectionId == e.Id)).Should().Be(1);
+                  (await Quota.BallotsUsedThisMonthAsync(UserA)).Should().BeGreaterThan(0);
+              }
+
+              [Fact]
+              public async Task Webhook_CheckoutCompleted_StripePaymentStatusUnpaid_DoesNotGrant()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_u", electionId: e.Id,
+                      stripePaymentStatus: "unpaid");
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("unpaid");
+              }
+
+              [Fact]
+              public async Task Webhook_CheckoutCompleted_UnknownElection_AcksButDoesNotGrant()
+              {
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_x", electionId: Guid.NewGuid(),
+                      stripePaymentStatus: "paid");
+                  var resp = await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  (await Db.Payments.AnyAsync()).Should().BeFalse();
+              }
+
+              [Fact]
+              public async Task Webhook_CheckoutCompleted_Replayed_GrantsOnce()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_r", electionId: e.Id,
+                      stripePaymentStatus: "paid", amountCents: 7500);
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  await PostWebhookAsync(payload, sig);
+                  await PostWebhookAsync(payload, sig);
+                  (await Db.Payments.CountAsync(p => p.ElectionId == e.Id)).Should().Be(1);
+              }
+      green:
+        meta-raw: "`POST /api/elections/{id}/checkout` — quote recompute, `SessionCreateOptions` with server amount + `metadata.election_id` + return URLs, 409 on free-tier"
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`, `opus` — `security-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session A — Cycle 005.7 (Stripe Checkout session + webhook → entitlement)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.7 orchestrator for UNDI. `POST /api/elections/{id}/checkout` creates a Stripe Checkout session (server-computed amount, `metadata.election_id`), returns `{ url }`; the `checkout.session.completed` handler (replacing 005.1's stub dispatch) transitions the election to `paid`, writes a `payment` audit row, and records quota consumption — all guarded against grant-without-payment. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer`) → SECURITY-REVIEW (fresh `security-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.7` on branch `cycle/005.7`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required. This is the money path — the grant guard is the critical control.
+
+        Parallel-safe with 005.6 (api vs web; disjoint; Program.cs only here).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.1.md` — the webhook dispatcher + `StripeFixture` + idempotency store (register the real handler here).
+        7. `docs/cycles/005.4.md` — `QuoteService` (recompute the amount server-side).
+        8. `docs/cycles/005.3.md` — `QuotaService.RecordConsumptionAsync`.
+        9. `docs/cycles/005.5.md` — `payment_status` transition target.
+        10. `apps/api/UNDI.Api/Payments/` — webhook endpoint, stub handler, dispatcher.
+        11. `apps/api/UNDI.Api/Program.cs` — register `CheckoutCompletedHandler` + checkout endpoint.
+
+        Architecture review: **REQUIRED (opus)** — session creation with server-computed amount + session↔election mapping (metadata) + the `checkout.session.completed`→`paid` transition + grant-without-payment guard + concurrency/double-pay + the transaction boundary (grant + audit + consumption atomic). Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
+
+        - Session created server-side: one line item, amount from a server quote recompute, `metadata.election_id`, success/cancel URLs (`STRIPE_SUCCESS_URL`/`STRIPE_CANCEL_URL`). Client never supplies price.
+        - Grant ONLY when: referenced election exists AND `session.payment_status=='paid'` (or `amount_total==0` legit-promo from 005.11) AND event passes 005.1 signature+idempotency.
+        - Grant + `payment` row + `RecordConsumptionAsync` in ONE transaction.
+        - `free`-tier election → 409 on checkout (nothing to pay). Owner-scope → 403.
+        - Idempotent (replayed completion grants once — 005.1 dedup).
+
+        Threat model (cycle notes §"Threat model"):
+
+        - Attacker can: tamper the charge amount; replay/forge a completion to grant for free; pay for A and unlock B; race two completions to double-grant.
+        - Mitigations: server-computed amount (client supplies none); grant requires Stripe `payment_status=paid` + known election + signed+idempotent event; session↔election via metadata (no client id trusted at grant); idempotency makes replay a no-op.
+        - Residual: refunds handled in 005.10.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.7).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Payments/
+        cat apps/api/UNDI.Api/Payments/CheckoutEndpoint.cs apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        grep -n "metadata\|election_id\|payment_status\|amount" apps/api/UNDI.Api/Payments/CheckoutService.cs apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        grep -n "CheckoutCompletedHandler\|MapPost.*checkout" apps/api/UNDI.Api/Program.cs
+        grep -n "BeginTransaction\|SaveChanges" apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        ls supabase/migrations/ | tail -3
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 7 new .NET tests (checkout returns Stripe url; free-tier 409; non-owner 403; completed→paid + payment row + consumption; stripe-payment-status-unpaid no-grant; unknown-election ack-no-grant; replayed grants-once). Total: 7 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.7 — checkout
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/CheckoutDto.cs`, `CheckoutEndpoint.cs`, `CheckoutService.cs`, `CheckoutCompletedHandler.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_payment.sql`, `apps/api/UNDI.Api.Tests/Payments/CheckoutTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — CheckoutCompleted params), `.env.example` (extend), `docs/plan-005.yaml`, `docs/cycles/005.7.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.7 commit hash`.
+
+        Out of bounds: no receipt persistence (005.9); no refund (005.10); no promo codes (005.11 — but leave the grant guard keying on `payment_status` so a future 100%-off works); no client Stripe SDK.
+
+        STOP conditions: architect NO-GO; a test grants entitlement when `payment_status != paid`; client-supplied amount accepted; grant not atomic with audit+consumption; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts + agent IDs per pass, gate count, grant-guard confirmed (no grant without paid), atomicity confirmed, two commit hashes, deviations, residual risks.
+      after: ---
+  - id: "005.8"
+    title: Post-checkout return + entitlement-sync UX
+    primary:
+      - react-expert
+    deps: []
+    batch: P5.B05
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: the success/cancel return-URL handling + polling for eventual webhook consistency + the Customer-Portal / retry link on failure
+    security-tier: false
+    closes: new — the screen the user lands on after Stripe.
+    status: idle
+    shipped: null
+    notes: —
+    scope: 'Scope: a checkout-return view handling `?success=true` and `?canceled=true`. Because the webhook (entitlement grant) is asynchronous, on success the view **polls the quote** until `payment_status=paid` (bounded retries with backoff), showing "confirming payment…" then "results unlocked" with a continue-to-dashboard CTA. On cancel it shows a friendly "payment canceled" with a retry CTA (re-enters 005.6). On a stuck/timeout it surfaces a support contact + a "refresh" action.'
+    file-ownership:
+      dirs:
+        - apps/web/app/elections/[id]/checkout-return/
+        - apps/web/components/payments/
+      new-files:
+        - checkout-return/page.tsx
+        - CheckoutReturn.tsx
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('cancel return shows a friendly retry, not an error', () => {
+                render(<CheckoutReturn electionId="e1" searchParams={{ canceled: 'true' }} />);
+                expect(screen.getByText(/payment was canceled/i)).toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+              });
+
+              test('success return polls until paid then shows unlocked', async () => {
+                let n = 0;
+                server.use(quoteHandlerDynamic(() => (++n < 2 ? { paymentStatus: 'unpaid' } : { paymentStatus: 'paid' })));
+                render(<CheckoutReturn electionId="e1" searchParams={{ success: 'true' }} />);
+                expect(screen.getByText(/confirming payment/i)).toBeInTheDocument();
+                expect(await screen.findByText(/results unlocked/i)).toBeInTheDocument();
+              });
+
+              test('success that never confirms shows a timeout fallback after max polls', async () => {
+                server.use(quoteHandler({ paymentStatus: 'unpaid' })); // never flips
+                render(<CheckoutReturn electionId="e1" searchParams={{ success: 'true' }} maxPolls={2} pollMs={5} />);
+                expect(await screen.findByText(/still confirming|taking longer/i)).toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /refresh/i })).toBeInTheDocument();
+              });
+      green:
+        meta-raw: reads `searchParams`
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `react-expert`"
+    session:
+      title: Session A — Cycle 005.8 (Post-checkout return + entitlement-sync UX)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.8 orchestrator for UNDI. Checkout-return view handling `?success`/`?canceled`; on success it polls the quote (bounded, backoff) until `paid` then shows "results unlocked"; on cancel a friendly retry; on timeout a refresh/contact fallback. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.8` on branch `cycle/005.8`. STOP if not.
+
+        Parallel-safe with 005.9 / 005.10 / 005.12 (pure web; disjoint).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.4.md` — quote (polled for `paymentStatus`).
+        7. `docs/cycles/005.7.md` — success/cancel URL params Stripe returns.
+        8. `apps/web/components/payments/` — `useQuote` to reuse.
+
+        Architecture review: **REQUIRED (sonnet)** — success/cancel handling + bounded polling for eventual webhook consistency (maxPolls/pollMs props for testability + backoff + timer cleanup) + the timeout fallback. Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - `?success=true` → poll quote until `paid` (bounded, backoff); show "confirming payment…" → "results unlocked" + continue CTA.
+        - `?canceled=true` → "payment canceled" + retry CTA (re-enters 005.6).
+        - Timeout (max polls) → "still confirming" + refresh + contact.
+        - Props `maxPolls`/`pollMs` for deterministic tests; clean up timer on unmount.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.8).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/app/elections/[id]/checkout-return apps/web/components/payments
+        cat apps/web/components/payments/CheckoutReturn.tsx
+        grep -n "maxPolls\|pollMs\|clearInterval\|clearTimeout\|useEffect" apps/web/components/payments/CheckoutReturn.tsx
+        ```
+
+        Gate: pre-cycle `npm test` baseline green. + 3 new web tests (cancel→retry; success polls→unlocked; never-confirms→timeout fallback). Manual smoke: complete a Stripe test-mode checkout → return → unlocked.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 005.8 — checkout return
+        ```
+
+        Stage: `apps/web/app/elections/[id]/checkout-return/page.tsx`, `apps/web/components/payments/CheckoutReturn.tsx`, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.8.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.8 commit hash`.
+
+        Out of bounds: no entitlement mutation (webhook owns); no checkout creation (005.6/005.7); unbounded polling forbidden.
+
+        STOP conditions: architect NO-GO; polling unbounded or leaks a timer; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, bounded-poll + timer-cleanup confirmed, manual-smoke result, two commit hashes, deviations.
+      after: ---
+  - id: "005.9"
+    title: Receipt persistence + invoice surface (Stripe Tax)
+    primary:
+      - dotnet-expert
+    deps:
+      - "005.7"
+    batch: P5.B05
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: where the receipt URL is captured (webhook
+    security-tier: false
+    closes: new — a paid product must give the buyer a receipt.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: capture Stripe's `receipt_url` (and `payment_intent`) on `checkout.session.completed` (extend 005.7's handler) into the `payment` row; expose `GET /api/elections/{id}/receipt` (owner-scoped) returning the receipt URL; set `automatic_tax = { enabled: env(STRIPE_AUTOMATIC_TAX) }` on session creation."
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        - apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        - GET /receipt
+        - apps/api/UNDI.Api.Tests/Payments/
+        - .env.example
+        - StripeFixture.cs
+      new-files:
+        - ReceiptDto.cs
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Webhook_CheckoutCompleted_PersistsReceiptUrlAndPaymentIntent()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_rc", electionId: e.Id,
+                      stripePaymentStatus: "paid", amountCents: 7500,
+                      receiptUrl: "https://pay.stripe.com/receipts/abc", paymentIntent: "pi_123");
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  var p = await Db.Payments.SingleAsync(p => p.ElectionId == e.Id);
+                  p.ReceiptUrl.Should().Be("https://pay.stripe.com/receipts/abc");
+                  p.StripePaymentIntentId.Should().Be("pi_123");
+              }
+
+              [Fact]
+              public async Task GetReceipt_Owner_ReturnsReceiptUrl()
+              {
+                  var e = await SeedPaidElectionWithReceiptAsync(owner: UserA, receiptUrl: "https://pay.stripe.com/receipts/abc");
+                  var body = await (await AuthedClient.GetAsync($"/api/elections/{e.Id}/receipt"))
+                      .Content.ReadFromJsonAsync<ReceiptDto>();
+                  body!.ReceiptUrl.Should().Be("https://pay.stripe.com/receipts/abc");
+              }
+
+              [Fact]
+              public async Task GetReceipt_NonOwner_Returns403()
+              {
+                  var e = await SeedPaidElectionWithReceiptAsync(owner: UserA, receiptUrl: "x");
+                  (await UserBAuthedClient.GetAsync($"/api/elections/{e.Id}/receipt")).StatusCode
+                      .Should().Be(HttpStatusCode.Forbidden);
+              }
+
+              [Fact]
+              public async Task GetReceipt_UnpaidElection_Returns404()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  (await AuthedClient.GetAsync($"/api/elections/{e.Id}/receipt")).StatusCode
+                      .Should().Be(HttpStatusCode.NotFound);
+              }
+      green:
+        meta-raw: web
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session B — Cycle 005.9 (Receipt persistence + invoice surface)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.9 orchestrator for UNDI. Extend the `checkout.session.completed` handler to persist `receipt_url` + `payment_intent`; add owner-scoped `GET /api/elections/{id}/receipt`; gate Stripe `automatic_tax` behind an env flag (registration is a business prerequisite). Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.9` on branch `cycle/005.9`. STOP if not.
+
+        Parallel-safe with 005.8 / 005.10 / 005.12 — BUT shares `StripeFixture.cs` with 005.10 (append-merge at §Merge protocol). `CheckoutCompletedHandler` + `ElectionEndpoints` touched only here in this batch.
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §API cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.7.md` — `CheckoutCompletedHandler` (extend) + `payment` table + `StripeFixture.CheckoutCompleted`.
+        7. `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` — the handler to extend.
+        8. `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` — add `GET /receipt`.
+
+        Architecture review: **REQUIRED (sonnet)** — where the receipt URL is captured (webhook) + the receipt endpoint shape + the `automatic_tax` env gate. Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - Extend the completed handler to persist `receipt_url` + `payment_intent` on the `payment` row.
+        - `GET /receipt` owner-scoped: 200 with URL for a paid election; 403 non-owner; 404 unpaid/no-receipt.
+        - `automatic_tax = { enabled: env(STRIPE_AUTOMATIC_TAX) }` (default false — Q14; registration is the user's accounting action, tracked in follow-ups).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.9).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        grep -n "receipt_url\|payment_intent\|ReceiptUrl\|StripePaymentIntentId" apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        grep -n "MapGet.*receipt\|/receipt" apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs
+        grep -n "automatic_tax\|AutomaticTax\|STRIPE_AUTOMATIC_TAX" apps/api/UNDI.Api/Payments/ .env.example
+        cat apps/api/UNDI.Api/Payments/ReceiptDto.cs
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 4 new .NET tests (handler persists receipt_url + payment_intent; receipt owner returns url; receipt non-owner 403; receipt unpaid 404). Total: 4 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.9 — receipts
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (extend), `apps/api/UNDI.Api/Payments/ReceiptDto.cs`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend), `apps/api/UNDI.Api.Tests/Payments/ReceiptTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — receipt params), `.env.example` (extend — STRIPE_AUTOMATIC_TAX), `docs/plan-005.yaml`, `docs/cycles/005.9.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.9 commit hash`.
+
+        Out of bounds: no tax registration (business action — track in follow-ups, do NOT block); no custom invoice rendering (Stripe hosts the receipt); no refund (005.10).
+
+        STOP conditions: architect NO-GO; receipt exposed to a non-owner; `automatic_tax` hard-coded true; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, tax-prerequisite follow-up logged, two commit hashes, deviations.
+      after: ---
+  - id: "005.10"
+    title: Refund → re-lock
+    primary:
+      - dotnet-expert
+    deps: []
+    batch: P5.B05
+    arch-review:
+      state: required
+      tier: opus
+      reason: the `charge.refunded` → `refunded` transition + full vs partial refund handling + how re-lock interacts with the 005.5 gate + idempotency
+    security-tier: true
+    closes: new — refunds must revoke access, not just move money.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required. Attacker capabilities: pay, use the results, then refund and keep access (free unlock); forge a refund event to grief another user; exploit a partial refund to keep access while clawing back most of the money. Mitigations: a **full** `charge.refunded` event transitions the election to `refunded`, which the 005.5 gate treats as locked (402) — future access revoked; a **partial** refund leaves `paid` intact (access retained, matching the partial charge); the event passes 005.1 signature + idempotency, so forgery and replay are blocked; the refund handler matches the original `payment` row by `payment_intent`, so it cannot affect an unrelated election. Residual risk: a PDF/share already exported before refund is un-revocable (documented; acceptable — re-lock prevents new access).
+
+      Scope: replace the 005.1 `charge.refunded` stub. On full refund: set `payment_status='refunded'`, write a `payment` row with `status='refunded'`. On partial refund: record it but keep `paid`.
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Payments/
+        - apps/api/UNDI.Api.Tests/Payments/
+        - StripeFixture.cs
+      new-files:
+        - ChargeRefundedHandler.cs
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Webhook_FullRefund_TransitionsToRefunded()
+              {
+                  var e = await SeedPaidElectionAsync(owner: UserA, ballots: 200, paymentIntent: "pi_a");
+                  var payload = StripeFixture.ChargeRefunded(eventId: "evt_rf", paymentIntent: "pi_a", fullyRefunded: true);
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("refunded");
+              }
+
+              [Fact]
+              public async Task Dashboard_RefundedElection_Returns402()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "refunded", ballots: 200);
+                  (await AuthedClient.GetAsync($"/api/elections/{e.Id}/dashboard")).StatusCode
+                      .Should().Be(HttpStatusCode.PaymentRequired);
+              }
+
+              [Fact]
+              public async Task Webhook_PartialRefund_KeepsPaid()
+              {
+                  var e = await SeedPaidElectionAsync(owner: UserA, ballots: 200, paymentIntent: "pi_b");
+                  var payload = StripeFixture.ChargeRefunded(eventId: "evt_pr", paymentIntent: "pi_b",
+                      fullyRefunded: false, amountRefundedCents: 1000);
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("paid");
+              }
+
+              [Fact]
+              public async Task Webhook_Refund_UnknownPaymentIntent_AcksNoSideEffect()
+              {
+                  var payload = StripeFixture.ChargeRefunded(eventId: "evt_un", paymentIntent: "pi_missing", fullyRefunded: true);
+                  var resp = await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  resp.StatusCode.Should().Be(HttpStatusCode.OK);
+                  (await Db.Elections.AnyAsync(x => x.PaymentStatus == "refunded")).Should().BeFalse();
+              }
+
+              [Fact]
+              public async Task Webhook_Refund_Replayed_TransitionsOnce()
+              {
+                  var e = await SeedPaidElectionAsync(owner: UserA, ballots: 200, paymentIntent: "pi_c");
+                  var payload = StripeFixture.ChargeRefunded(eventId: "evt_rp", paymentIntent: "pi_c", fullyRefunded: true);
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  await PostWebhookAsync(payload, sig);
+                  await PostWebhookAsync(payload, sig);
+                  (await Db.Payments.CountAsync(p => p.ElectionId == e.Id && p.Status == "refunded")).Should().Be(1);
+              }
+      green:
+        meta-raw: replaces stub — match `payment` by `payment_intent`, full→`refunded`, partial→keep `paid`, write audit row, idempotent via 005.1
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`, `opus` — `security-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session C — Cycle 005.10 (Refund → re-lock)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.10 orchestrator for UNDI. Replace 005.1's `charge.refunded` stub: a FULL refund transitions the election to `refunded` (005.5 re-locks it, 402); a PARTIAL refund keeps `paid`; handler matches the `payment` row by `payment_intent`; idempotent. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer`) → SECURITY-REVIEW (fresh `security-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.10` on branch `cycle/005.10`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required.
+
+        Parallel-safe with 005.8 / 005.9 / 005.12 — BUT shares `StripeFixture.cs` with 005.9 (append-merge at §Merge protocol). `ChargeRefundedHandler.cs` is a new file (no conflict with 005.9's CheckoutCompletedHandler).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.1.md` — dispatcher + idempotency + `StripeFixture`.
+        7. `docs/cycles/005.5.md` — `refunded` → 402 gate behavior.
+        8. `docs/cycles/005.7.md` — `payment` table + `payment_intent` linkage.
+        9. `apps/api/UNDI.Api/Payments/` — dispatcher + stub + payment model.
+
+        Architecture review: **REQUIRED (opus)** — `charge.refunded`→`refunded` transition + full vs partial handling + re-lock interaction with 005.5 + matching by payment_intent + idempotency. Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
+
+        - Full refund → `payment_status='refunded'` + `payment` row `status='refunded'`. Partial → keep `paid`, record only.
+        - Match the original `payment` by `payment_intent` (no cross-election effect).
+        - Idempotent via 005.1 dedup (replay transitions once).
+        - Unknown payment_intent → ack 200, no side effect.
+
+        Threat model (cycle notes §"Threat model"):
+
+        - Attacker can: pay, use results, refund, keep access; forge a refund to grief; exploit partial refund to keep access while clawing money.
+        - Mitigations: full refund re-locks (402 future access); partial keeps access (matches partial charge); signature+idempotency block forgery+replay; match-by-payment_intent prevents cross-election effect.
+        - Residual: a pre-refund exported PDF/share is un-revocable (documented; re-lock prevents new access).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.10).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Payments/
+        cat apps/api/UNDI.Api/Payments/ChargeRefundedHandler.cs
+        grep -n "refunded\|payment_intent\|fullyRefunded\|amount_refunded" apps/api/UNDI.Api/Payments/ChargeRefundedHandler.cs
+        grep -n "ChargeRefunded" apps/api/UNDI.Api/Program.cs apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 5 new .NET tests (full-refund→refunded; refunded-election dashboard 402; partial-refund keeps paid; unknown-payment-intent ack-no-effect; replayed transitions-once). Total: 5 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.10 — refund relock
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/ChargeRefundedHandler.cs`, `apps/api/UNDI.Api/Program.cs` (extend — register handler; if it conflicts with 005.12's Program.cs edit at merge, additive-include-both), `apps/api/UNDI.Api.Tests/Payments/RefundTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — ChargeRefunded), `docs/plan-005.yaml`, `docs/cycles/005.10.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.10 commit hash`.
+
+        Out of bounds: no refund-initiation UI (Stripe dashboard / Customer Portal initiates; this handles the event); no partial-refund re-lock; no receipt changes (005.9).
+
+        STOP conditions: architect NO-GO; partial refund re-locks (wrong); full refund fails to re-lock; forged refund affects an unrelated election; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts + agent IDs per pass, gate count, full-vs-partial confirmed, match-by-payment_intent confirmed, two commit hashes, deviations, residual risks.
+      after: ---
+  - id: "005.11"
+    title: Promo codes
+    primary:
+      - dotnet-expert (cross-cuts react)
+    deps:
+      - "005.9"
+    batch: P5.B06
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: vs pre-applied `discounts` + how a 100%-off code reconciles with the 005.7 grant guard + abuse limits
+    security-tier: false
+    closes: new — launch/marketing discounts.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: pass `allow_promotion_codes = true` (Stripe-managed coupons; Q10) on session creation so the user enters codes on Stripe's hosted page. Confirm a 100%-off coupon (`amount_total == 0`, `payment_status == 'paid'`) still grants entitlement through 005.7's guard. Optionally accept a pre-validated `promoCode` in the checkout request to pre-apply a known coupon. No custom coupon engine — Stripe owns redemption, limits, and expiry."
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Payments/CheckoutService.cs
+        - apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        - apps/api/UNDI.Api.Tests/Payments/
+      new-files: []
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Checkout_AllowsPromotionCodes_OnSession()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 200);
+                  var session = await CheckoutService.CreateSessionAsync(e.Id, UserA);
+                  session.AllowPromotionCodes.Should().BeTrue();
+              }
+
+              [Fact]
+              public async Task Webhook_FullDiscountPromo_GrantsEntitlement()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 60);
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_promo", electionId: e.Id,
+                      stripePaymentStatus: "paid", amountCents: 0); // 100%-off coupon
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("paid");
+              }
+
+              [Fact]
+              public async Task Webhook_ZeroAmountButPaymentStatusUnpaid_DoesNotGrant()
+              {
+                  var e = await SeedElectionAsync(owner: UserA, paymentStatus: "unpaid", ballots: 60);
+                  var payload = StripeFixture.CheckoutCompleted(eventId: "evt_z", electionId: e.Id,
+                      stripePaymentStatus: "unpaid", amountCents: 0); // not actually paid
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Db.Elections.FindAsync(e.Id))!.PaymentStatus.Should().Be("unpaid");
+              }
+      green:
+        meta-raw: 005.7's `CheckoutService`
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session A — Cycle 005.11 (Promo codes)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.11 orchestrator for UNDI. Enable Stripe-managed promo codes: `allow_promotion_codes=true` on the Checkout session; confirm a 100%-off coupon (`amount_total==0`, `payment_status=='paid'`) still grants via the 005.7 guard, while a zero-amount-but-unpaid session does NOT. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.11` on branch `cycle/005.11`. STOP if not.
+
+        Parallel-safe with 005.15 (005.11 touches `CheckoutService` + `CheckoutCompletedHandler`; 005.15 touches `Wallet/` + Program.cs — disjoint).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md`.
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.7.md` — `CheckoutService` session creation + the grant guard (must key on `payment_status`, not amount sign).
+        7. `apps/api/UNDI.Api/Payments/CheckoutService.cs` + `CheckoutCompletedHandler.cs`.
+
+        Architecture review: **REQUIRED (sonnet)** — `allow_promotion_codes` vs pre-applied `discounts` + 100%-off reconciliation with the 005.7 grant guard + abuse limits (delegated to Stripe coupon config). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - `AllowPromotionCodes = true` on the session (Stripe hosts redemption; Q10).
+        - Grant guard keys on Stripe `payment_status=='paid'` (so a legit 100%-off grants; a zero-amount-unpaid does not). Confirm with tests — do NOT change the guard if it already keys correctly.
+        - Optional `promoCode` request field → `Discounts` (pre-apply a known coupon).
+        - Coupon max-redemptions / expiry = Stripe dashboard config (track in follow-ups).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.11).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        grep -n "AllowPromotionCodes\|Discounts\|promoCode" apps/api/UNDI.Api/Payments/CheckoutService.cs
+        grep -n "payment_status\|amount_total\|PaymentStatus" apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 3 new .NET tests (session allows promotion codes; full-discount-promo grants; zero-amount-but-unpaid does NOT grant). Total: 3 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.11 — promo codes
+        ```
+
+        Stage: `apps/api/UNDI.Api/Payments/CheckoutService.cs` (extend), `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (confirm guard — likely no change), `apps/api/UNDI.Api.Tests/Payments/PromoTests.cs`, `docs/plan-005.yaml`, `docs/cycles/005.11.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.11 commit hash`.
+
+        Out of bounds: no custom coupon engine (Stripe owns redemption/limits/expiry); no promo-code UI beyond passing the field (Stripe's hosted page collects it); no change to the grant guard's `payment_status` keying.
+
+        STOP conditions: architect NO-GO; zero-amount-unpaid grants entitlement (guard broken); cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, guard-keys-on-payment_status confirmed, coupon-config follow-up logged, two commit hashes, deviations.
+      after: ---
+  - id: "005.12"
+    title: Revenue dashboard (admin-only)
+    primary:
+      - dotnet-expert (cross-cuts react)
+    deps: []
+    batch: P5.B05
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: admin identity = env email allow-list (Q11
+    security-tier: false
+    closes: new — visibility into whether the business works.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: `GET /api/admin/revenue` (gated by an `ADMIN_EMAILS` env allow-list, server-side) returns total revenue, count of paid elections, free vs paid election split, and a conversion rate (paid ÷ paid-tier elections). A minimal admin page renders it. Read-only aggregation over `payment` + `elections`."
+    file-ownership:
+      dirs:
+        - apps/api/UNDI.Api/Endpoints/
+        - apps/api/UNDI.Api/Program.cs
+        - apps/web/app/admin/revenue/
+        - apps/api/UNDI.Api.Tests/
+        - .env.example
+      new-files:
+        - AdminEndpoints.cs
+        - RevenueSummaryDto.cs
+        - admin/revenue/page.tsx
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Revenue_NonAdmin_Returns403()
+              {
+                  (await AuthedClient.GetAsync("/api/admin/revenue")).StatusCode
+                      .Should().Be(HttpStatusCode.Forbidden); // UserA not in ADMIN_EMAILS
+              }
+
+              [Fact]
+              public async Task Revenue_Anonymous_Returns401()
+              {
+                  (await AnonClient.GetAsync("/api/admin/revenue")).StatusCode
+                      .Should().Be(HttpStatusCode.Unauthorized);
+              }
+
+              [Fact]
+              public async Task Revenue_Admin_ReturnsTotalsAndConversion()
+              {
+                  await SeedPaymentAsync(amountCents: 7500, status: "paid");
+                  await SeedPaymentAsync(amountCents: 3000, status: "paid");
+                  await SeedElectionAsync(owner: UserB, paymentStatus: "unpaid", ballots: 200); // paid-tier non-converter
+                  var body = await (await AdminAuthedClient.GetAsync("/api/admin/revenue"))
+                      .Content.ReadFromJsonAsync<RevenueSummaryDto>();
+                  body!.TotalRevenueCents.Should().Be(10500);
+                  body.PaidElections.Should().Be(2);
+                  body.ConversionRate.Should().BeApproximately(2.0 / 3.0, 0.001); // 2 paid of 3 paid-tier
+              }
+
+              [Fact]
+              public async Task Revenue_ExcludesRefundedFromTotal()
+              {
+                  await SeedPaymentAsync(amountCents: 7500, status: "paid");
+                  await SeedPaymentAsync(amountCents: 5000, status: "refunded");
+                  var body = await (await AdminAuthedClient.GetAsync("/api/admin/revenue"))
+                      .Content.ReadFromJsonAsync<RevenueSummaryDto>();
+                  body!.TotalRevenueCents.Should().Be(7500);
+              }
+      green:
+        meta-raw: "`GET /api/admin/revenue` + an `IsAdmin(email"
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session D — Cycle 005.12 (Revenue dashboard, admin-only)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.12 orchestrator for UNDI. `GET /api/admin/revenue` (gated by `ADMIN_EMAILS` env allow-list) returns total revenue (excl. refunded), paid-election count, and conversion rate; a minimal admin page renders it. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.12` on branch `cycle/005.12`. STOP if not.
+
+        Parallel-safe with 005.8 / 005.9 / 005.10 — Program.cs touched only here in this batch (if 005.10 also edits Program.cs to register its handler, resolve additively at merge — both registrations included).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §API cycles + auth-boundary review).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.7.md` — `payment` table (revenue source).
+        7. `docs/cycles/005.10.md` — `refunded` status (exclude from revenue).
+        8. `apps/api/UNDI.Api/Endpoints/` + `apps/api/UNDI.Api/Program.cs` — endpoint + DI conventions; existing JWT principal for the email check.
+        9. `apps/web/app/` — admin page conventions.
+
+        Architecture review: **REQUIRED (sonnet)** — admin identity = env email allow-list (Q11) + the aggregation queries + the conversion-funnel definition (paid ÷ paid-tier) + where the admin gate lives (server-side). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - Admin = email in `ADMIN_EMAILS` (env, comma-separated, trim+lowercase). Gate server-side: 401 anon, 403 non-admin.
+        - Revenue = SUM(amount_cents) WHERE status='paid' (exclude refunded).
+        - Conversion = paid elections ÷ paid-tier elections.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.12).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Endpoints/AdminEndpoints.cs apps/web/app/admin/revenue
+        grep -n "ADMIN_EMAILS\|IsAdmin\|Forbid\|Unauthorized" apps/api/UNDI.Api/Endpoints/AdminEndpoints.cs
+        grep -n "refunded\|status.*paid\|Sum" apps/api/UNDI.Api/Endpoints/AdminEndpoints.cs
+        grep -n "AdminEndpoints\|MapGet.*admin" apps/api/UNDI.Api/Program.cs
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 4 new .NET tests (non-admin 403; anonymous 401; admin totals+conversion; refunded excluded from total). Total: 4 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api,web): cycle 005.12 — revenue dash
+        ```
+
+        Stage: `apps/api/UNDI.Api/Endpoints/AdminEndpoints.cs`, `apps/api/UNDI.Api/Payments/RevenueSummaryDto.cs`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/app/admin/revenue/page.tsx`, `apps/api/UNDI.Api.Tests/AdminRevenueTests.cs`, `.env.example` (extend — ADMIN_EMAILS), `docs/plan-005.yaml`, `docs/cycles/005.12.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.12 commit hash`.
+
+        Out of bounds: no admin-role schema (env allow-list only — Q11); no write/admin-mutation endpoints (read-only dashboard); no per-user PII beyond aggregate counts.
+
+        STOP conditions: architect NO-GO; admin gate client-only or bypassable; refunded counted in revenue; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, server-side-admin-gate confirmed, refunded-excluded confirmed, two commit hashes, deviations.
+      after: ---
+  - id: "005.13"
+    title: Result-preview lock rendering
+    primary:
+      - react-expert
+    deps:
+      - "005.5"
+    batch: P5.B03
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: what the preview shows vs hides + the lock overlay UX + reliance on the 005.5 server-redacted payload
+    security-tier: false
+    closes: new — the conversion hook the whole flow builds toward.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: the results screen renders **from whatever the server returns** (005.5 redacts for unpaid). For an unpaid paid-tier election it shows winner + total ballots with a lock overlay over the breakdown area and the 005.6 unlock CTA; for `paid` / `free` it renders the full breakdown with no overlay. This cycle is presentation only — it must never reconstruct or request a breakdown the server withheld (the redaction is the source of truth)."
+    file-ownership:
+      dirs:
+        - apps/web/components/results/
+      new-files:
+        - ResultsView.tsx
+        - LockedBreakdownOverlay.tsx
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('unpaid paid-tier: shows winner and total, breakdown locked, overlay present', async () => {
+                server.use(resultsHandler({ paymentStatus: 'unpaid', winner: 'Ahmad', totalBallots: 200, breakdown: null }));
+                render(<ResultsView electionId="e1" />);
+                expect(await screen.findByText('Ahmad')).toBeInTheDocument();
+                expect(screen.getByText('200')).toBeInTheDocument();
+                expect(screen.getByTestId('locked-breakdown-overlay')).toBeInTheDocument();
+                expect(screen.queryByTestId('breakdown-bar')).not.toBeInTheDocument();
+              });
+
+              test('paid: full breakdown, no overlay', async () => {
+                server.use(resultsHandler({ paymentStatus: 'paid', winner: 'Ahmad', totalBallots: 200,
+                  breakdown: [{ name: 'Ahmad', votes: 120 }, { name: 'Siti', votes: 80 }] }));
+                render(<ResultsView electionId="e1" />);
+                expect(await screen.findByText('120')).toBeInTheDocument();
+                expect(screen.queryByTestId('locked-breakdown-overlay')).not.toBeInTheDocument();
+              });
+
+              test('free: full breakdown, never locked', async () => {
+                server.use(resultsHandler({ paymentStatus: 'free', winner: 'Ahmad', totalBallots: 40,
+                  breakdown: [{ name: 'Ahmad', votes: 25 }, { name: 'Siti', votes: 15 }] }));
+                render(<ResultsView electionId="e1" />);
+                expect(await screen.findByText('25')).toBeInTheDocument();
+                expect(screen.queryByTestId('locked-breakdown-overlay')).not.toBeInTheDocument();
+              });
+      green:
+        meta-raw: renders winner+total always; breakdown only when present; overlay + `<UnlockResultsBanner>` when `paymentStatus==='unpaid'`
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `react-expert`"
+    session:
+      title: Session B — Cycle 005.13 (Result-preview lock rendering)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.13 orchestrator for UNDI. `<ResultsView>` renders from the server payload (005.5 redacts for unpaid): winner+total + lock overlay + unlock CTA for unpaid paid-tier; full breakdown for `paid`/`free`. Presentation only — never reconstruct or request a withheld breakdown. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.13` on branch `cycle/005.13`. STOP if not.
+
+        Parallel-safe with 005.4 (web vs api; disjoint). Consumes 005.5's redacted `/results` payload (merged in B02).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.5.md` — the redacted `ResultsDto` shape (Breakdown null for unpaid).
+        7. `docs/cycles/003.16.md` — existing results/dashboard rendering to extend.
+        8. `apps/web/components/` — existing results components + shadcn conventions.
+
+        Architecture review: **REQUIRED (sonnet)** — what the preview shows vs hides + the lock-overlay UX + reliance on the server-redacted payload (no client-side breakdown reconstruction). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - Render winner+total always; breakdown only when present in the payload.
+        - `unpaid` → overlay + `<UnlockResultsBanner>` (from 005.6 — if not yet merged, render a placeholder slot + follow-up); `paid`/`free` → full breakdown, no overlay.
+        - NEVER fetch a "full" variant for unpaid or reconstruct the breakdown client-side — the redaction is the source of truth.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.13).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/components/results
+        cat apps/web/components/results/ResultsView.tsx
+        grep -n "locked-breakdown-overlay\|paymentStatus\|breakdown" apps/web/components/results/ResultsView.tsx
+        grep -rn "fetch\|/results" apps/web/components/results/ | grep -i "full\|breakdown"
+        ```
+
+        Gate: pre-cycle `npm test` baseline green. + 3 new web tests (unpaid shows winner+total + overlay + no breakdown; paid full breakdown no overlay; free full breakdown no overlay). Manual smoke: render all three states.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 005.13 — result lock
+        ```
+
+        Stage: `apps/web/components/results/ResultsView.tsx`, `LockedBreakdownOverlay.tsx`, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.13.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.13 commit hash`.
+
+        Out of bounds: no server-side redaction (005.5 owns); no checkout (005.6/005.7); no client breakdown reconstruction.
+
+        STOP conditions: architect NO-GO; component fetches or reconstructs a breakdown the server withheld; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, no-client-reconstruction confirmed, manual-smoke result, two commit hashes, deviations (note if `UnlockResultsBanner` placeholder used pending 005.6).
+      after: ---
+  - id: "005.14"
+    title: Compliance surface (T&Cs, privacy, cookie consent)
+    primary:
+      - react-expert
+    deps: []
+    batch: P5.B01
+    arch-review:
+      state: required
+      tier: sonnet
+      reason: cookie-consent persistence + which pages are static vs need data + the data-retention copy + the manual erasure-request routing for MVP
+    security-tier: false
+    closes: new — a paid product needs a legal surface before public launch.
+    status: idle
+    shipped: null
+    notes: —
+    scope: "Scope: `/terms`, `/privacy` static pages (final copy: data collected, retention periods — including the ~7-year payment-record retention for tax — and how to request erasure), and a `<CookieConsent>` banner persisted in `localStorage`, shown once, dismissable. The privacy page surfaces the erasure-request contact."
+    file-ownership:
+      dirs:
+        - apps/web/app/terms/
+        - apps/web/app/privacy/
+        - apps/web/components/legal/
+        - apps/web/app/layout.tsx
+      new-files:
+        - terms/page.tsx
+        - privacy/page.tsx
+        - CookieConsent.tsx
+    phases:
+      red:
+        code:
+          - lang: tsx
+            src: |-
+              test('cookie banner shows on first visit and hides after accept', async () => {
+                render(<CookieConsent />);
+                expect(screen.getByRole('dialog', { name: /cookie/i })).toBeInTheDocument();
+                await userEvent.click(screen.getByRole('button', { name: /accept/i }));
+                expect(screen.queryByRole('dialog', { name: /cookie/i })).not.toBeInTheDocument();
+                expect(localStorage.getItem('cookie-consent')).toBe('accepted');
+              });
+
+              test('consent persists across reload (no banner second visit)', () => {
+                localStorage.setItem('cookie-consent', 'accepted');
+                render(<CookieConsent />);
+                expect(screen.queryByRole('dialog', { name: /cookie/i })).not.toBeInTheDocument();
+              });
+
+              test('privacy page states retention period and erasure-request path', () => {
+                render(<PrivacyPolicyPage />);
+                expect(screen.getByRole('heading', { name: /data retention/i })).toBeInTheDocument();
+                expect(screen.getByText(/payment records.*7 years/i)).toBeInTheDocument();
+                expect(screen.getByText(/request.*deletion|erasure/i)).toBeInTheDocument();
+              });
+      green:
+        meta-raw: both with `metadata`
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `react-expert`"
+    session:
+      title: Session C — Cycle 005.14 (Compliance surface)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.14 orchestrator for UNDI. Compliance surface: `/terms` + `/privacy` static pages (final copy incl. ~7-year payment-record retention + erasure-request path) + a `<CookieConsent>` banner persisted in `localStorage`. Fresh context. Worktree-isolated. Run ARCHITECT (required, sonnet) → RED → GREEN → REVIEW (fresh `code-reviewer` via `Agent`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report back ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.14` on branch `cycle/005.14`. STOP if not.
+
+        Parallel-safe with 005.1 + 005.3 (pure web; only shared file is `app/layout.tsx`, untouched by the API cycles in this batch).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §UI cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `apps/web/app/layout.tsx` — current root layout (004.x mounted OfflineBanner + Toaster here); add `<CookieConsent />` without disturbing those.
+        7. `apps/web/components/` — existing shadcn dialog/banner conventions.
+
+        Architecture review: **REQUIRED (sonnet)** — cookie-consent persistence (`localStorage` key + shape) + which pages are static vs need data + the data-retention copy structure + the manual erasure-request routing for MVP (Q13 — automated erasure deferred). Spawn `software-architect` (sonnet) BEFORE RED. Verdict ≤ 400 words, `GO` / `NO-GO`. Lock:
+
+        - `localStorage['cookie-consent'] = 'accepted'`; banner shown only when absent.
+        - `/terms` + `/privacy` are static server components with `metadata` exports.
+        - Privacy page states: data collected, retention periods (incl. ~7-year payment-record retention for tax), and how to request erasure (a contact path — NOT an automated endpoint; that is deferred per Q13 and tracked in §Cycle follow-ups).
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.14).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/web/app/terms apps/web/app/privacy apps/web/components/legal
+        cat apps/web/components/legal/CookieConsent.tsx
+        grep -n "cookie-consent\|localStorage" apps/web/components/legal/CookieConsent.tsx
+        grep -n "CookieConsent" apps/web/app/layout.tsx
+        grep -n "7 years\|retention\|erasure\|deletion" apps/web/app/privacy/page.tsx
+        ```
+
+        Gate: pre-cycle `npm test` baseline green. + 3 new web tests (banner-shows-then-hides-on-accept + persists localStorage, consent-persists-no-banner-second-visit, privacy-page-states-retention-and-erasure). Manual smoke: load `/privacy` + `/terms` + first-visit banner in a browser.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(web): cycle 005.14 — compliance
+        ```
+
+        Stage: `apps/web/app/terms/page.tsx`, `apps/web/app/privacy/page.tsx`, `apps/web/components/legal/CookieConsent.tsx`, `apps/web/app/layout.tsx` (extend), footer link edits, `apps/web/**/__tests__/` (3 tests), `docs/plan-005.yaml`, `docs/cycles/005.14.md`. Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.14 commit hash`.
+
+        Out of bounds: no automated account-deletion / right-to-erasure endpoint (deferred — Q13; track in follow-ups); no cookie-category granularity (single accept at MVP); no backend (pure web).
+
+        STOP conditions: architect NO-GO; consent not persisted across reload; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, reviewer verdict + agent ID per pass, gate count, manual-smoke confirmation, deferred-erasure follow-up logged, two commit hashes, deviations.
+      after: ---
+  - id: "005.15"
+    title: Wallet / credit balance (feature-flagged OFF)
+    primary:
+      - dotnet-expert
+    deps: []
+    batch: P5.B06
+    arch-review:
+      state: required
+      tier: opus
+      reason: append-only ledger vs mutable-balance + idempotent credit on webhook + concurrent-debit race / no-negative-balance enforcement + the feature-flag gate + how spend integrates with the quote/checkout path when enabled
+    security-tier: true
+    closes: new — pre-paid balance for repeat counters; ships dark, enabled by data later.
+    status: idle
+    shipped: null
+    notes: —
+    scope: |-
+      **Security tier.** Threat model required. Attacker capabilities: manipulate their balance directly; double-credit by replaying a top-up webhook; drive the balance negative by racing concurrent debits; reach the wallet endpoints while the feature is off. Mitigations: balance is **never stored as a mutable number** — it is the SUM over an append-only `wallet_ledger` (credits positive, debits negative); top-up credit is idempotent on the Stripe event id (005.1); a debit takes a row lock (or DB advisory lock) and a CHECK / guarded read-modify so the post-debit balance cannot go below zero (throws `InsufficientBalanceException`); every wallet endpoint returns 404 when `FEATURE_WALLET` is off (no behavioural signal that it exists). Residual risk: the flag is server-side env config — flipping it on is a deliberate deploy action, reviewed.
+
+      Scope: ship the wallet **dark** (Q9). `wallet_ledger` (append-only), `WalletService` (`BalanceCents`, `Credit`, `Debit`), a Stripe top-up path (a top-up Checkout session whose completion credits the ledger), and feature-flagged endpoints. When the flag is off, the entire surface is 404 and the quote/checkout path is unchanged. Spend-from-wallet integration with the quote path is stubbed behind the flag (full integration deferred until enabled).
+    file-ownership:
+      dirs:
+        - supabase/migrations/
+        - apps/api/UNDI.Api/Wallet/
+        - apps/api/UNDI.Api/Program.cs
+        - apps/api/UNDI.Api.Tests/Wallet/
+        - StripeFixture.cs
+        - .env.example
+      new-files:
+        - WalletService.cs
+        - WalletEndpoints.cs
+        - WalletLedger.cs
+        - FeatureFlag.cs
+        - InsufficientBalanceException.cs
+        - 0XX_wallet_ledger.sql
+    phases:
+      red:
+        code:
+          - lang: csharp
+            src: |-
+              [Fact]
+              public async Task Wallet_FlagOff_BalanceEndpoint404()
+              {
+                  using var _ = FeatureFlag.Override("wallet", enabled: false);
+                  (await AuthedClient.GetAsync("/api/wallet/balance")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+              }
+
+              [Fact]
+              public async Task Wallet_FlagOn_TopUpWebhookCreditsBalance()
+              {
+                  using var _ = FeatureFlag.Override("wallet", enabled: true);
+                  var payload = StripeFixture.WalletTopUp(eventId: "evt_w1", accountId: UserA, amountCents: 5000);
+                  await PostWebhookAsync(payload, StripeFixture.Sign(payload, WebhookSecret));
+                  (await Wallet.BalanceCentsAsync(UserA)).Should().Be(5000);
+              }
+
+              [Fact]
+              public async Task Wallet_TopUpReplayed_CreditsOnce()
+              {
+                  using var _ = FeatureFlag.Override("wallet", enabled: true);
+                  var payload = StripeFixture.WalletTopUp(eventId: "evt_w2", accountId: UserA, amountCents: 5000);
+                  var sig = StripeFixture.Sign(payload, WebhookSecret);
+                  await PostWebhookAsync(payload, sig);
+                  await PostWebhookAsync(payload, sig);
+                  (await Wallet.BalanceCentsAsync(UserA)).Should().Be(5000);
+              }
+
+              [Fact]
+              public async Task Wallet_Debit_CannotGoNegative()
+              {
+                  using var _ = FeatureFlag.Override("wallet", enabled: true);
+                  await Wallet.CreditAsync(UserA, 1000);
+                  Func<Task> act = () => Wallet.DebitAsync(UserA, 1500);
+                  await act.Should().ThrowAsync<InsufficientBalanceException>();
+                  (await Wallet.BalanceCentsAsync(UserA)).Should().Be(1000);
+              }
+
+              [Fact]
+              public async Task Wallet_ConcurrentDebits_DoNotOverdraw()
+              {
+                  using var _ = FeatureFlag.Override("wallet", enabled: true);
+                  await Wallet.CreditAsync(UserA, 1000);
+                  var tasks = Enumerable.Range(0, 5).Select(_ => Wallet.TryDebitAsync(UserA, 300));
+                  var ok = (await Task.WhenAll(tasks)).Count(r => r);
+                  ok.Should().Be(3); // only 3 x 300 = 900 fit in 1000
+                  (await Wallet.BalanceCentsAsync(UserA)).Should().Be(100);
+              }
+      green:
+        meta-raw: "`id, account_id fk, delta_cents int not null, reason text, stripe_event_id text null, created_at`; index `(account_id"
+      review:
+        meta-raw: "`sonnet` — `code-reviewer`, `opus` — `security-reviewer`"
+      refactor:
+        meta-raw: "`sonnet` — `dotnet-expert`"
+    session:
+      title: Session B — Cycle 005.15 (Wallet / credit balance, feature-flagged OFF)
+      before: ""
+      prompt: |
+        
+        You are the Cycle 005.15 orchestrator for UNDI. Ship a wallet DARK: append-only `wallet_ledger` (balance = SUM), `WalletService` (Balance/Credit/Debit with no-negative guard + concurrency lock), an idempotent Stripe top-up path, and feature-flagged endpoints that 404 when `FEATURE_WALLET` is off. **Security tier.** Fresh context. Worktree-isolated. Run ARCHITECT (required, opus) → RED → GREEN → REVIEW (fresh `code-reviewer`) → SECURITY-REVIEW (fresh `security-reviewer`) → (REFACTOR → REVIEW)* → APPROVED → COMMIT → HASH-FILL. Report ≤ 200 words.
+
+        **Worktree verify:** cwd = `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.15` on branch `cycle/005.15`. STOP if not.
+
+        **SECURITY TIER** — both reviewers must APPROVE. Threat model required. Ships dark — enabled by data later (Q9); the security bar applies now so enabling is a config-only action.
+
+        Parallel-safe with 005.11 (disjoint; Program.cs only here).
+
+        Commit authorization given. Reviewer separation mandatory. If `Agent` unavailable → STOP + `AUTONOMOUS_RUN_STATUS.md`.
+
+        Mandatory reads:
+
+        1. `/Users/zulfahmi/Desktop/rintis-ai/CLAUDE.md`.
+        2. `CLAUDE.md` (worktree root).
+        3. `/Users/zulfahmi/Desktop/rintis-ai/.claude/rules/{cycle-orchestration,tdd,commit,review-checklist}.md` (esp. §Security tier + §API cycles).
+        4. `docs/plan-005.yaml` — the cycle's spec + status + session runbook all live here (single source of truth).
+        5. `docs/plan-005.yaml` — current status lives in each cycle's `status` field.
+        6. `docs/cycles/005.1.md` — webhook dispatcher + idempotency + `StripeFixture` (add top-up event + handler).
+        7. `docs/cycles/005.3.md` — ledger/append-only pattern to mirror.
+        8. `apps/api/UNDI.Api/Program.cs` — feature-flag + wallet DI + top-up handler registration.
+
+        Architecture review: **REQUIRED (opus)** — append-only ledger vs mutable balance + idempotent credit on webhook + concurrent-debit race / no-negative enforcement (row/advisory lock) + the feature-flag gate (404 when off) + how spend integrates with the quote/checkout path when later enabled (stub behind the flag now). Spawn `software-architect` (opus) BEFORE RED. Verdict ≤ 600 words, `GO` / `NO-GO`. Lock:
+
+        - Balance = SUM over append-only `wallet_ledger` (credits +, debits −). NEVER a stored mutable counter.
+        - Top-up credit idempotent on Stripe event id (005.1).
+        - Debit takes a row/advisory lock + no-negative guard → `InsufficientBalanceException`. The 5-way concurrent-debit test must show no overdraw.
+        - Every wallet endpoint 404 when `FEATURE_WALLET` off (no existence signal). `FeatureFlag` reads env (Q17).
+        - Spend-from-wallet integration with quote/checkout = stubbed behind the flag (full integration deferred until enabled — track in follow-ups).
+
+        Threat model (cycle notes §"Threat model"):
+
+        - Attacker can: manipulate balance directly; double-credit by replaying a top-up; drive balance negative by racing debits; reach wallet endpoints while off.
+        - Mitigations: balance derived (SUM), never mutable; credit idempotent on event id; debit lock + no-negative guard; endpoints 404 when flagged off; top-up amount from Stripe, not client; ledger append-only (no UPDATE/DELETE).
+        - Residual: flag is server-side env — enabling is a deliberate, reviewed deploy.
+
+        NO-GO → STOP + STATUS.md.
+
+        RED + GREEN + REVIEW + REFACTOR: per `plan-005.yaml` (cycle 005.15).
+
+        Anti-hallucination guard for REVIEW prompt body:
+
+        ```
+        ls apps/api/UNDI.Api/Wallet/
+        cat apps/api/UNDI.Api/Wallet/WalletService.cs
+        grep -n "SUM\|Sum\|delta_cents\|InsufficientBalance\|lock\|FOR UPDATE\|advisory" apps/api/UNDI.Api/Wallet/WalletService.cs
+        grep -n "FEATURE_WALLET\|FeatureFlag\|NotFound\|404" apps/api/UNDI.Api/Wallet/WalletEndpoints.cs apps/api/UNDI.Api/Program.cs
+        grep -rn "UPDATE\|DELETE" apps/api/UNDI.Api/Wallet/   # must find NONE against the ledger
+        ls supabase/migrations/ | tail -3
+        ```
+
+        Gate: pre-cycle `dotnet test` baseline green. + 5 new .NET tests (flag-off balance 404; flag-on top-up credits; replayed top-up credits-once; debit cannot-go-negative; 5-way concurrent debits don't overdraw). Total: 5 new tests.
+
+        Commit (subject ≤ 50 chars):
+
+        ```
+        feat(api): cycle 005.15 — wallet
+        ```
+
+        Stage: `apps/api/UNDI.Api/Wallet/WalletService.cs`, `WalletEndpoints.cs`, `WalletLedger.cs`, `FeatureFlag.cs`, `InsufficientBalanceException.cs`, `apps/api/UNDI.Api/Payments/` top-up handler, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/0XX_wallet_ledger.sql`, `apps/api/UNDI.Api.Tests/Wallet/WalletTests.cs`, `apps/api/UNDI.Api.Tests/Payments/StripeFixture.cs` (extend — WalletTopUp), `.env.example` (extend — FEATURE_WALLET=false), `docs/plan-005.yaml`, `docs/cycles/005.15.md` (with §Threat model). Drop unchanged files.
+
+        Hash-fill commit: `docs(progress): fill cycle 005.15 commit hash`.
+
+        Out of bounds: no flag-ON default (ships dark — Q9); no spend-from-wallet integration with checkout (stub behind flag; defer — track in follow-ups); no wallet UI (deferred until enabled); no mutable-balance column.
+
+        STOP conditions: architect NO-GO; balance stored as a mutable counter; debit overdraws under the concurrency test; endpoint responds non-404 when flagged off; ledger has an UPDATE/DELETE path; either reviewer NEEDS FIX after 3 REFACTOR; cwd not in expected worktree.
+
+        Final report (≤ 200 words): files, architect verdict, both reviewer verdicts + agent IDs per pass, gate count, balance-derived confirmed, concurrency-no-overdraw confirmed, 404-when-off confirmed, deferred-spend-integration follow-up logged, two commit hashes, deviations, residual risks.
+      after: ---
+runbook:
+  h1: Parallel Batch Orchestration — plan-005 (P5.B01 → P5.B06)
+  intro: |-
+    Single canonical source for all plan-005 cycles (005.1 → 005.15). Each batch groups cycles that can run in parallel sessions. User pastes one prompt block per fresh `/clear` session, each inside its own git worktree.
+
+    > **Plan-005 starts only after plan-004 fully merged into `main`.** Plan-005 P5.B01 entry state = post plan-004 P4.B06 final state (`plan-004.yaml` shows every cycle `status: ok` ✅; commit log shows all plan-004 commits; R2 storage live, Sentry active, security headers shipped).
+
+    ---
+  how-to-use: Same as `plan-002.yaml` `runbook.how-to-use` — fresh worktree per session, paste BEGIN/END PROMPT block, wait for report, verify, merge, clean up. See that file for the canonical procedure.
+  common-contract: |-
+    Same as `plan-002.yaml` `runbook.common-contract` — reviewer separation, mandatory reads (path-anchored), architect gate, commit/hash-fill cadence, security-tier rules.
+
+    **Plan-005 additions:**
+
+    - **Progress tracker:** `docs/plan-005.yaml`. Each cycle's hash-fill commit updates this file's row.
+    - **Security-tier cycles:** 005.1, 005.5, 005.7, 005.10, 005.15. All five require `security-reviewer` second pass AFTER `code-reviewer` APPROVED. Threat model required in cycle notes §"Threat model". Architect tier forced to **opus**.
+    - **`Program.cs` write-coordination:** four cycles touch `apps/api/UNDI.Api/Program.cs` (005.1, 005.3, 005.7, 005.12, 005.15). The batch DAG below allows at most one Program.cs-touching cycle per batch — except P5.B01 (005.1 ‖ 005.3), where both add service registrations. Resolve with an explicit Program.cs textual merge step after both worktrees green (§Merge protocol). Additive — include both.
+    - **`StripeFixture` test-helper coordination:** the signing + event-payload test helper is created in 005.1 and extended by 005.7 (`CheckoutCompleted` params), 005.9 (receipt params), 005.10 (`ChargeRefunded`), 005.15 (`WalletTopUp`). These land in different batches except P5.B05 (005.9 ‖ 005.10), which both append distinct builder methods to `StripeFixture` — resolve at merge as an additive append (§Merge protocol). Test-only file; low risk.
+    - **Webhook dispatcher pattern:** 005.1 builds an event-type → handler dispatcher. 005.7 / 005.10 / 005.15 each add their own handler class and register it — no shared-file edit beyond the Program.cs registration line.
+    - **Pricing single-source:** `apps/web/lib/pricing.ts` (005.2) and the server `PricingConstants` (005.4) MUST hold identical constants. Any drift is a `[BLOCKER]` at review.
+  worktree-convention: |-
+    Same as plan-002 + plan-003 + plan-004 docs; per cycle:
+
+    - Path: `/Users/zulfahmi/Desktop/rintis-ai/.worktrees/ballot-counter-005.<N>/`
+    - Branch: `cycle/005.<N>`
+
+    Setup + cleanup commands identical (swap `004.X` → `005.X`).
+  merge-protocol: |-
+    Same as plan-002 + plan-003 + plan-004 docs. Within a batch the file-ownership map guarantees no overlap, so merges should be fast-forward — except two documented append-merges:
+
+    - **P5.B01 — `Program.cs` (005.1 + 005.3).** Merge `cycle/005.1` first (webhook + Stripe registration), then `cycle/005.3` (resolve the Program.cs hunk — 005.3 adds `QuotaService` DI; both edits additive, include both). Run `dotnet test` post-merge.
+    - **P5.B05 — `StripeFixture` (005.9 + 005.10).** Merge `cycle/005.9` first (has the CheckoutCompletedHandler extension + migration nothing), then `cycle/005.10` (resolve the StripeFixture hunk — 005.10 adds a `ChargeRefunded(...)` builder method; additive, include both). Run `dotnet test` post-merge.
+
+    All other merges: confirm the file-ownership map shows disjoint files, then fast-forward. Run `dotnet test` (+ `npm test` for web cycles) post-merge before pushing.
+
+    ---
+  batch-summary-note: |-
+    Critical path = 6 batches (005.3 → 005.5 → 005.4 → 005.7 → 005.9 → 005.11 = 6 cycles serial). Total = 15 cycles. ~60% wall-time saved.
+
+    ---
+  file-ownership-notes: |-
+    | Cycle | Primary directories | New top-level files |
+    |---|---|---|
+    | 005.1 | `apps/api/UNDI.Api/Payments/`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/`, `apps/api/UNDI.Api.Tests/Payments/`, `.env.example` (extend) | `StripeWebhookEndpoint.cs`, `IStripeEventHandler.cs`, `StubStripeEventHandler.cs`, `StripeWebhookEvent.cs`, `StripeFixture.cs` (test), `0XX_stripe_webhook_event.sql` |
+    | 005.2 | `apps/web/lib/`, `apps/web/components/pricing/`, `apps/web/app/pricing/` | `pricing.ts`, `CostCalculator.tsx`, `pricing/page.tsx` |
+    | 005.3 | `supabase/migrations/`, `apps/api/UNDI.Api/Quota/`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Quota/` | `QuotaService.cs`, `AccountQuota.cs`, `QuotaConsumptionLedger.cs`, `0XX_account_quota.sql`, `0XX_quota_consumption_ledger.sql`, pgTAP test |
+    | 005.4 | `apps/api/UNDI.Api/Payments/`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — add `GET /quote`), `apps/api/UNDI.Api.Tests/Payments/` | `QuoteDto.cs`, `QuoteService.cs`, `PricingConstants.cs` |
+    | 005.5 | `supabase/migrations/`, `apps/api/UNDI.Api/Payments/`, `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — gate 4 routes + redact results), `apps/api/UNDI.Api.Tests/Payments/` | `PaywallFilter.cs`, `0XX_election_payment_status.sql` |
+    | 005.6 | `apps/web/components/payments/`, `apps/web/lib/`, results-preview route (extend — mount banner) | `UnlockResultsBanner.tsx`, `useQuote.ts`, `createCheckout.ts` |
+    | 005.7 | `apps/api/UNDI.Api/Payments/`, `apps/api/UNDI.Api/Program.cs` (extend), `supabase/migrations/`, `apps/api/UNDI.Api.Tests/Payments/`, `.env.example` (extend) | `CheckoutDto.cs`, `CheckoutEndpoint.cs`, `CheckoutService.cs`, `CheckoutCompletedHandler.cs`, `0XX_payment.sql` |
+    | 005.8 | `apps/web/app/elections/[id]/checkout-return/`, `apps/web/components/payments/` | `checkout-return/page.tsx`, `CheckoutReturn.tsx` |
+    | 005.9 | `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (extend), `apps/api/UNDI.Api/Endpoints/ElectionEndpoints.cs` (extend — add `GET /receipt`), `apps/api/UNDI.Api.Tests/Payments/`, `.env.example` (extend), `StripeFixture.cs` (extend) | `ReceiptDto.cs` |
+    | 005.10 | `apps/api/UNDI.Api/Payments/`, `apps/api/UNDI.Api.Tests/Payments/`, `StripeFixture.cs` (extend) | `ChargeRefundedHandler.cs` |
+    | 005.11 | `apps/api/UNDI.Api/Payments/CheckoutService.cs` (extend), `apps/api/UNDI.Api/Payments/CheckoutCompletedHandler.cs` (confirm guard), `apps/api/UNDI.Api.Tests/Payments/` | — |
+    | 005.12 | `apps/api/UNDI.Api/Endpoints/`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/web/app/admin/revenue/`, `apps/api/UNDI.Api.Tests/`, `.env.example` (extend) | `AdminEndpoints.cs`, `RevenueSummaryDto.cs`, `admin/revenue/page.tsx` |
+    | 005.13 | `apps/web/components/results/` | `ResultsView.tsx`, `LockedBreakdownOverlay.tsx` |
+    | 005.14 | `apps/web/app/terms/`, `apps/web/app/privacy/`, `apps/web/components/legal/`, `apps/web/app/layout.tsx` (extend — mount consent) | `terms/page.tsx`, `privacy/page.tsx`, `CookieConsent.tsx` |
+    | 005.15 | `supabase/migrations/`, `apps/api/UNDI.Api/Wallet/`, `apps/api/UNDI.Api/Program.cs` (extend), `apps/api/UNDI.Api.Tests/Wallet/`, `StripeFixture.cs` (extend), `.env.example` (extend) | `WalletService.cs`, `WalletEndpoints.cs`, `WalletLedger.cs`, `FeatureFlag.cs`, `InsufficientBalanceException.cs`, `0XX_wallet_ledger.sql` |
+
+    **P5.B01 conflict check:** 005.1 owns `Payments/StripeWebhook*`, `Payments/IStripeEventHandler.cs`, `StripeWebhookEvent.cs`, webhook migration, `Program.cs` (extend — Stripe + webhook map); 005.3 owns `Quota/`, quota migrations, `Program.cs` (extend — QuotaService DI); 005.14 owns `web/app/terms`, `web/app/privacy`, `web/components/legal/`, `web/app/layout.tsx` (extend — consent mount). **Program.cs touched by 005.1 + 005.3** → append-merge (§Merge protocol). Everything else disjoint (005.14 is pure web; migrations are different filenames).
+
+    **P5.B02 conflict check:** 005.5 owns `Payments/PaywallFilter.cs`, payment_status migration, `Endpoints/ElectionEndpoints.cs` (extend — gate dashboard/pdf/share + redact results), `ResultsDto` redaction; 005.2 owns `web/lib/pricing.ts`, `web/components/pricing/`, `web/app/pricing/`. Disjoint (api vs web; Program.cs untouched by both).
+
+    **P5.B03 conflict check:** 005.4 owns `Payments/QuoteDto.cs`, `Payments/QuoteService.cs`, `Payments/PricingConstants.cs`, `Endpoints/ElectionEndpoints.cs` (extend — add `GET /quote` method only; 005.5's gate edits already merged from B02); 005.13 owns `web/components/results/`. Disjoint (ElectionEndpoints touched only by 005.4 in this batch; 005.13 is pure web). Note: 005.4 reads `payment_status` (from 005.5/B02) + quota (from 005.3/B01) — both merged before B03.
+
+    **P5.B04 conflict check:** 005.7 owns `Payments/Checkout*`, `Payments/CheckoutCompletedHandler.cs` (new — registers as a dispatcher handler for `checkout.session.completed`, replacing the stub's dispatch target), payment migration, `Program.cs` (extend); 005.6 owns `web/components/payments/UnlockResultsBanner.tsx`, `web/lib/useQuote.ts`, `web/lib/createCheckout.ts`, + mounts the banner on the results-preview route. Disjoint (Program.cs only 005.7; 005.6 pure web).
+
+    **P5.B05 conflict check:** 005.8 owns `web/app/elections/[id]/checkout-return/`, `web/components/payments/CheckoutReturn.tsx`; 005.9 owns `Payments/CheckoutCompletedHandler.cs` (extend — persist receipt_url + payment_intent), `Endpoints/ElectionEndpoints.cs` (extend — add `GET /receipt`), `ReceiptDto.cs`, `StripeFixture.cs` (extend — receipt params); 005.10 owns `Payments/ChargeRefundedHandler.cs` (new), `StripeFixture.cs` (extend — `ChargeRefunded`); 005.12 owns `Endpoints/AdminEndpoints.cs`, `RevenueSummaryDto.cs`, `Program.cs` (extend), `web/app/admin/revenue/`. **`StripeFixture.cs` touched by 005.9 + 005.10** → append-merge (§Merge protocol). Otherwise disjoint: `CheckoutCompletedHandler` only 005.9; `ChargeRefundedHandler` only 005.10 (distinct files); `ElectionEndpoints` only 005.9; Program.cs only 005.12; web split (checkout-return vs admin/revenue).
+
+    **P5.B06 conflict check:** 005.11 owns `Payments/CheckoutService.cs` (extend — `AllowPromotionCodes` + optional `Discounts`), confirms the `CheckoutCompletedHandler` grant-guard keys on `payment_status` (read-only verification + possibly a guard test); 005.15 owns `Wallet/`, wallet migration, `Program.cs` (extend — wallet DI + top-up handler registration + feature flag), `StripeFixture.cs` (extend — `WalletTopUp`). Disjoint: 005.11 touches `CheckoutService` + `CheckoutCompletedHandler` (from B04/B05, now stable); 005.15 touches `Wallet/` + Program.cs + its own handler. Program.cs only 005.15; `StripeFixture` only 005.15 in this batch (005.11 reuses the existing `CheckoutCompleted` builder). No overlap.
+
+    ---
+open-questions:
+  headers:
+    - "#"
+    - Status
+    - Question
+    - Default
+  rows:
+    - "#": Q1
+      Status: Open
+      Question: Geographic scope at launch
+      Default: MY + SG only — simplest Stripe + tax surface; expand once stable
+    - "#": Q2
+      Status: Open
+      Question: Pricing model above the free tier
+      Default: Linear per-ballot, MYR 0.50 / SGD 0.20 / USD 0.15
+    - "#": Q3
+      Status: Open
+      Question: Free-tier size at launch
+      Default: 50 ballots / account / month; ratchet floor **30** (never below — protects class-election demo)
+    - "#": Q4
+      Status: Open
+      Question: Currency selection
+      Default: Auto-detect locale → MYR/SGD/USD; Stripe handles settlement conversion
+    - "#": Q5
+      Status: Open
+      Question: Refund window + policy
+      Default: 14 days; full refund re-locks results (005.10); partial keeps access
+    - "#": Q6
+      Status: Open
+      Question: Free-tier abuse gate
+      Default: Email verification only at MVP; phone OTP layered on if signup-abuse signal appears
+    - "#": Q7
+      Status: Open
+      Question: Conversion gate model
+      Default: "**Result-preview lock** (count runs, breakdown locked) — best conversion; absorb the small OCR cost. Fallback if abused: **pre-count charge** (charge before OCR)"
+    - "#": Q8
+      Status: Open
+      Question: Free-tier ratchet trigger
+      Default: Manual — we drop 50→40→30 based on MRR + signup-rate signals
+    - "#": Q9
+      Status: Open
+      Question: Wallet / credit balance
+      Default: Ship dark (005.15, `FEATURE_WALLET=false`); enable after data shows repeat-use demand
+    - "#": Q10
+      Status: Open
+      Question: Promo codes
+      Default: Stripe-managed coupons via `allow_promotion_codes`; no custom engine
+    - "#": Q11
+      Status: Open
+      Question: Admin identity
+      Default: "`ADMIN_EMAILS` env allow-list at MVP; no admin-role schema"
+    - "#": Q12
+      Status: Open
+      Question: Grandfather early users on ratchet
+      Default: Yes — keep launch-cohort free quota when ratcheting newer accounts down
+    - "#": Q13
+      Status: Open
+      Question: Automated right-to-erasure endpoint
+      Default: Deferred to a future security-tier cycle; MVP = manual erasure-on-request (005.14 surfaces the path)
+    - "#": Q14
+      Status: Open
+      Question: Stripe Tax / SST registration
+      Default: "**Business prerequisite** — `automatic_tax` env-gated OFF until MY tax registration done (005.9); prices tax-inclusive interim"
+    - "#": Q15
+      Status: Open
+      Question: "Quota window: calendar-month vs rolling-30-day"
+      Default: Calendar-month UTC (legible "resets monthly"); rolling-30-day deferred
+    - "#": Q16
+      Status: Open
+      Question: Telegram-opted counters
+      Default: Same paywall; unlock/checkout link delivered in-chat (depends on 003.21)
+    - "#": Q17
+      Status: Open
+      Question: Feature-flag mechanism
+      Default: Env-var, server-side (`FEATURE_WALLET`, …); no third-party flag service at MVP
+cycle-followups:
+  headers: []
+  placeholder: ""
+  rows: []
